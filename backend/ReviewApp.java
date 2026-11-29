@@ -148,6 +148,42 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Update the username of an account
+     * @param conn Connection to the database
+     * @param userId user to edit
+     * @param email change to this email
+     * @throws SQLException if the connection or review is faulty
+     */
+    private static void editUsername(Connection conn, int userId, String email)
+    throws SQLException {
+        String sql = "UPDATE account SET email = ? WHERE accountId = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, email);
+            ps.setInt(2, userId);
+
+            ps.execute();
+        }
+    }
+
+    /**
+     * Update the password of an account
+     * @param conn Connection to the database
+     * @param userId user to edit
+     * @param password change to this password
+     * @throws SQLException if the connection or review is faulty
+     */
+    private static void editPassword(Connection conn, int userId, String password)
+            throws SQLException {
+        String sql = "UPDATE account SET password = ? WHERE accountId = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, password);
+            ps.setInt(2, userId);
+
+            ps.execute();
+        }
+    }
+
     private static void handleLogin(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/login")) {
             return;
@@ -424,6 +460,33 @@ public class ReviewApp {
      */
     private static void handleLoadAccountSettings(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/account-settings")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+
+        try (Connection conn = connect()) {
+            int id = Integer.parseInt(form.get("id"));
+            Object[] getAccount = getAccountFromId(conn, id);
+            assert getAccount != null;
+            String toSend = "{\"email\": \"" + getAccount[0] + "\", \"password\":\"" + getAccount[1] + "\"}";
+            sendJson(exchange, 201, toSend);
+        } catch (SQLException e) {
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
+            } else {
+                System.err.println("Request for account settings failed: " + e.getMessage());
+                sendJson(exchange, 500, "{\"error\":\"Unable to get menu item\"}");
+            }
+        }
+    }
+
+    /**
+     * Modify account information
+     * @param exchange Exchange of information over Http
+     * @throws IOException if the connection fails
+     */
+    private static void changeAccountInformation(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/change-account-information")) {
             return;
         }
         Map<String, String> form = readForm(exchange);
