@@ -189,6 +189,14 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Update account information
+     * @param conn Connection to the database
+     * @param userId id of the account to modify
+     * @param email to replace the current email with
+     * @param password to replace the current password with
+     * @throws SQLException if the connection is faulty
+     */
     private static void updateAccount(Connection conn, int userId, String email, String password)
             throws SQLException {
         conn.setAutoCommit(false);
@@ -208,6 +216,13 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Get all the reviews from one user
+     * @param conn Connection to the database
+     * @param userId id of the user to get reviews from
+     * @return A list of review objects
+     * @throws SQLException if the connection is faulty
+     */
     private static List<Object[]> getUserReviews(Connection conn, int userId) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
         String sql =
@@ -327,10 +342,11 @@ public class ReviewApp {
      * On a specific date, return the whole menu as an array
      * @param conn Connection to database
      * @param date Date to filter by
+     * @param allergenFilter filter out an allergen
      * @return an array list containing each menu item served on a date
      * @throws SQLException should the query not execute correctly
      */
-    static List<Object[]> getMenuFromDate(Connection conn, Date date) throws SQLException {
+    static List<Object[]> getMenuFromDate(Connection conn, Date date, String allergenFilter) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
         String itemSql = "SELECT m.menuItemId, m.itemName, m.itemDescription, m.calories " +
                 "FROM cafeteriaMenuListing ml " +
