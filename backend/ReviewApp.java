@@ -31,6 +31,7 @@ public class ReviewApp {
         server.createContext("/api/login", ReviewApp::handleLogin);
         server.createContext("/api/signup", ReviewApp::handleSignup);
         server.createContext("/api/menu", ReviewApp::handleMenu);
+        server.createContext("/api/allergens", ReviewApp::handleAllergens);
         server.createContext("/api/menu-item", ReviewApp::handleItemReview);
         server.createContext("/api/submit-review", ReviewApp::handleSubmitItemReview);
         server.createContext("/api/account-settings", ReviewApp::handleLoadAccountSettings);
@@ -351,11 +352,18 @@ public class ReviewApp {
         String itemSql = "SELECT m.menuItemId, m.itemName, m.itemDescription, m.calories " +
                 "FROM cafeteriaMenuListing ml " +
                 "JOIN menuItem m ON m.menuItemId = ml.menuItemId " +
-                "WHERE ml.menuDate = ?";
+                "WHERE ml.menuDate = ?" +
+                (isBlank(allergenFilter) ? "" : " AND m.menuItemId NOT IN (" +
+                "SELECT mia.menuItemId FROM menuitemallergen mia " +
+                "JOIN allergen a ON a.allergenid = mia.allergenid " +
+                "AND a.allergentype = ?)");
         String allergenSql = "SELECT a.allergenType FROM allergen a JOIN menuitemallergen m ON " +
                 "m.allergenId = a.allergenId WHERE m.menuItemId = ?";
         try (PreparedStatement ps = conn.prepareStatement(itemSql)) {
             ps.setDate(1, date);
+            if (!isBlank(allergenFilter)) {
+                ps.setString(2, allergenFilter);
+            }
             //now add a row
             try(ResultSet rs = ps.executeQuery()) {
                 while(rs.next()) {
@@ -385,6 +393,48 @@ public class ReviewApp {
     }
 
     /**
+     * Return the names of all allergens in the database.
+     * @param conn connection to the database
+     * @return allergen names in alphabetical order
+     * @throws SQLException if the query fails
+     */
+    static List<String> getAllergenNames(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        String sql = "SELECT DISTINCT allergenType FROM allergen " +
+                "WHERE allergenType IS NOT NULL ORDER BY allergenType";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                names.add(rs.getString(1));
+            }
+        }
+        return names;
+    }
+
+    private static void handleAllergens(HttpExchange exchange) throws IOException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            sendJson(exchange, 405, "{\"error\":\"Method not allowed\"}");
+            return;
+        }
+
+        try (Connection conn = connect()) {
+            List<String> allergens = getAllergenNames(conn);
+            StringBuilder json = new StringBuilder("{\"data\":[");
+            for (int i = 0; i < allergens.size(); i++) {
+                if (i > 0) {
+                    json.append(',');
+                }
+                json.append(jsonString(allergens.get(i)));
+            }
+            json.append("]}");
+            sendJson(exchange, 200, json.toString());
+        } catch (SQLException e) {
+            System.err.println("Allergen request failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to get allergens\"}");
+        }
+    }
+
+    /**
      * When loading the page for the cafeteria menu, use a call to list the entire menu
      * @param exchange
      * @throws IOException
@@ -406,7 +456,7 @@ public class ReviewApp {
         }
 
         try (Connection conn = connect()) {
-            String toSend = menuToJson(getMenuFromDate(conn, sqlDate));
+            String toSend = menuToJson(getMenuFromDate(conn, sqlDate, form.get("allergen")));
             sendJson(exchange, 201, toSend);
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {

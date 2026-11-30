@@ -17,6 +17,32 @@ function resetMenu() {
 }
 
 /**
+ * Populate the allergen filter options from the backend
+ * @returns {Promise<void>} Promise that the fetch request is successful
+ */
+async function loadAllergens() {
+    const allergenFilter = document.getElementById("allergenFilter");
+
+    try {
+        const response = await fetch("/api/allergens");
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || `Failed to get allergens: ${response.status}`);
+        }
+
+        for (const allergen of data.data) {
+            const option = document.createElement("option");
+            option.value = allergen;
+            option.textContent = allergen;
+            allergenFilter.appendChild(option);
+        }
+    } catch (error) {
+        console.error("Request failed: " + error.message);
+    }
+}
+
+/**
  * Get every item in the menu list and put it on the front page
  * @returns {Promise<void>} Promise that the fetch request is successful
  */
@@ -30,7 +56,8 @@ async function getMenu() {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: new URLSearchParams({
-                date: document.getElementById("dateInput").value
+                date: document.getElementById("dateInput").value,
+                allergen: document.getElementById("allergenFilter").value
             })
         });
         const data = await response.json();
@@ -39,11 +66,8 @@ async function getMenu() {
             throw new Error(data.error || `Failed to get menu today: ${response.status}`);
         }
 
-        console.log("data: " + JSON.stringify(data));
-
         //for each element in the response json, convert it into an element then append it
         const items = data.data;
-        console.log("items: " + JSON.stringify(items));
 
         for (let i = 0; i < items.length; i += 1) {
             const menuItem = document.createElement("div");
@@ -79,4 +103,5 @@ async function getMenu() {
     }
 }
 
-getMenu();
+document.getElementById("allergenFilter").addEventListener("change", getMenu);
+loadAllergens().then(getMenu);
