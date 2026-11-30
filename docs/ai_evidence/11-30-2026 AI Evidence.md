@@ -54,3 +54,8 @@ the script was called fixed the issue.
 #### Accept
 Changes to account_settings.js. I felt scripting was taking up a lot of time in the project, and the
 generated functionality fit my vision for the page.
+
+### Lessons Learned: 
+- The important part of this assignment is the SQL itself, not the quality and integration of the webpage.
+- I have been spending a lot of time on the frontend, when I should shift my focus to the server.
+- It is ok to consult AI more than 5 (five) times.
