@@ -483,9 +483,11 @@ public class ReviewApp {
             json.append("{\"itemId\":").append(jsonString(item[0]))
                     .append(",\"itemName\":").append(jsonString(item[1]))
                     .append(",\"itemDescription\":").append(jsonString(item[2]))
-                    .append(",\"calories\":").append(item[3])
-                    .append(",\"allergies\":").append(jsonString(item[4]))
-                    .append('}');
+                    .append(",\"calories\":").append(item[3]);
+            if (item.length > 4) {
+                json.append(",\"allergies\":").append(jsonString(item[4]));
+            }
+            json.append('}');
         }
         json.append("]}");
         return json.toString();
@@ -568,6 +570,8 @@ public class ReviewApp {
             int id = Integer.parseInt(form.get("menuItem"));
             String toSend = menuToJson(getMenuItem(conn, id));
             sendJson(exchange, 201, toSend);
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu item id is required\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
