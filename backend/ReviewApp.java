@@ -34,6 +34,10 @@ public class ReviewApp {
         server.createContext("/api/menu-item", ReviewApp::handleItemReview);
         server.createContext("/api/submit-review", ReviewApp::handleSubmitItemReview);
         server.createContext("/api/account-settings", ReviewApp::handleLoadAccountSettings);
+        server.createContext("/api/change-account-information", ReviewApp::changeAccountInformation);
+        server.createContext("/api/delete-account", ReviewApp::deleteAccountHandler);
+        server.createContext("/api/my-reviews", ReviewApp::handleMyReviews);
+        server.createContext("/api/delete-review", ReviewApp::handleDeleteReview);
         server.createContext("/", ReviewApp::handleFrontend);
         server.start();
         System.out.println("Application running at http://localhost:" + port);
@@ -130,7 +134,8 @@ public class ReviewApp {
      */
     static void submitReview(Connection conn, int userId, int menuItem, Date menuDate, int rating)
     throws SQLException {
-        String sql = "INSERT INTO review VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO review (accountId, menuItem, menuDate, rating) VALUES (?, ?, ?, ?) " +
+                "ON DUPLICATE KEY UPDATE rating = VALUES(rating)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             conn.setAutoCommit(false);
             ps.setInt(1, userId);
@@ -138,11 +143,11 @@ public class ReviewApp {
             ps.setDate(3, menuDate);
             ps.setInt(4, rating);
 
-            ps.execute();
+            ps.executeUpdate();
             conn.commit();
         } catch (SQLException e) {
             conn.rollback();
-            System.err.println("Cannot submit review");
+            throw e;
         } finally {
             conn.setAutoCommit(true);
         }
@@ -180,6 +185,90 @@ public class ReviewApp {
             ps.setString(1, password);
             ps.setInt(2, userId);
 
+            ps.execute();
+        }
+    }
+
+    private static void updateAccount(Connection conn, int userId, String email, String password)
+            throws SQLException {
+        conn.setAutoCommit(false);
+        try {
+            if (!isBlank(email)) {
+                editUsername(conn, userId, email);
+            }
+            if (!isBlank(password)) {
+                editPassword(conn, userId, password);
+            }
+            conn.commit();
+        } catch (SQLException e) {
+            conn.rollback();
+            throw e;
+        } finally {
+            conn.setAutoCommit(true);
+        }
+    }
+
+    private static List<Object[]> getUserReviews(Connection conn, int userId) throws SQLException {
+        List<Object[]> rows = new ArrayList<>();
+        String sql =
+                "WITH user_reviews AS (" +
+                " SELECT r.accountId, r.menuItem, r.menuDate, r.rating " +
+                " FROM review r WHERE r.accountId = ?" +
+                "), item_averages AS (" +
+                " SELECT menuItem, AVG(rating) averageRating " +
+                " FROM review GROUP BY menuItem" +
+                ") " +
+                "SELECT ur.menuItem, m.itemName, ur.menuDate, ur.rating, ia.averageRating " +
+                "FROM user_reviews ur " +
+                "JOIN menuItem m ON m.menuItemId = ur.menuItem " +
+                "JOIN item_averages ia ON ia.menuItem = ur.menuItem " +
+                "ORDER BY ur.menuDate DESC, ur.menuItem";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new Object[] {
+                            rs.getInt("menuItem"),
+                            rs.getString("itemName"),
+                            rs.getDate("menuDate").toString(),
+                            rs.getInt("rating"),
+                            rs.getDouble("averageRating")
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Delete a given user account from a user id
+     * @param conn Connection to the database
+     * @param userId Id of the account that should be deleted
+     * @throws SQLException if the connection is faulty
+     */
+    private static void deleteAccount(Connection conn, int userId) throws SQLException {
+        String sql = "DELETE FROM account WHERE accountId = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            ps.execute();
+        }
+    }
+
+    /**
+     * Delete a user review
+     * @param conn Connection to the database
+     * @param userId id of the account that made the review
+     * @param menuItemId id of the menu item that was reviewed
+     * @param menuDate time the menu item was review
+     * @throws SQLException if the connection is faulty
+     */
+    private static void deleteReview(Connection conn, int userId, int menuItemId, Date menuDate)
+    throws SQLException {
+        String sql = "DELETE FROM review WHERE accountId = ? AND menuItem = ? AND menuDate = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            ps.setInt(2, menuItemId);
+            ps.setDate(3, menuDate);
             ps.execute();
         }
     }
@@ -490,20 +579,110 @@ public class ReviewApp {
             return;
         }
         Map<String, String> form = readForm(exchange);
-
         try (Connection conn = connect()) {
             int id = Integer.parseInt(form.get("id"));
-            Object[] getAccount = getAccountFromId(conn, id);
-            assert getAccount != null;
-            String toSend = "{\"email\": \"" + getAccount[0] + "\", \"password\":\"" + getAccount[1] + "\"}";
-            sendJson(exchange, 201, toSend);
+            String email = form.get("email");
+            String password = form.get("password");
+            if (isBlank(email) && isBlank(password)) {
+                sendJson(exchange, 400, "{\"error\":\"Email or password is required\"}");
+                return;
+            }
+            updateAccount(conn, id, email, password);
+            sendJson(exchange, 200, "{\"message\":\"Account updated\"}");
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
             } else {
                 System.err.println("Request for account settings failed: " + e.getMessage());
-                sendJson(exchange, 500, "{\"error\":\"Unable to get menu item\"}");
+                sendJson(exchange, 500, "{\"error\":\"Unable to update account\"}");
             }
+        }
+    }
+
+    private static void deleteAccountHandler(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/delete-account")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            int id = Integer.parseInt(form.get("id"));
+            conn.setAutoCommit(false);
+            try (PreparedStatement reviewDelete = conn.prepareStatement(
+                    "DELETE FROM review WHERE accountId = ?");
+                 PreparedStatement accountDelete = conn.prepareStatement(
+                    "DELETE FROM account WHERE accountId = ?")) {
+                reviewDelete.setInt(1, id);
+                reviewDelete.executeUpdate();
+                accountDelete.setInt(1, id);
+                int deleted = accountDelete.executeUpdate();
+                if (deleted == 0) {
+                    conn.rollback();
+                    sendJson(exchange, 404, "{\"error\":\"Account not found\"}");
+                    return;
+                }
+                conn.commit();
+                sendJson(exchange, 200, "{\"message\":\"Account deleted\"}");
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
+        } catch (SQLException e) {
+            System.err.println("Account deletion failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to delete account\"}");
+        }
+    }
+
+    private static void handleMyReviews(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/my-reviews")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            int id = Integer.parseInt(form.get("id"));
+            StringBuilder json = new StringBuilder("{\"data\":[");
+            List<Object[]> reviews = getUserReviews(conn, id);
+            for (int i = 0; i < reviews.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] r = reviews.get(i);
+                json.append("{\"menuItem\":").append(r[0])
+                        .append(",\"itemName\":").append(jsonString(r[1]))
+                        .append(",\"menuDate\":").append(jsonString(r[2]))
+                        .append(",\"rating\":").append(r[3])
+                        .append(",\"averageRating\":").append(r[4])
+                        .append('}');
+            }
+            json.append("]}");
+            sendJson(exchange, 200, json.toString());
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
+        } catch (SQLException e) {
+            System.err.println("Review history request failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to get reviews\"}");
+        }
+    }
+
+    private static void handleDeleteReview(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/delete-review")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            int accountId = Integer.parseInt(form.get("accountId"));
+            int menuItemId = Integer.parseInt(form.get("menuItem"));
+            Date menuDate = Date.valueOf(form.get("menuDate"));
+            deleteReview(conn, accountId, menuItemId, menuDate);
+            sendJson(exchange, 200, "{\"message\":\"Review deleted\"}");
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
+        } catch (SQLException e) {
+            System.err.println("Review deletion failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to delete review\"}");
         }
     }
 

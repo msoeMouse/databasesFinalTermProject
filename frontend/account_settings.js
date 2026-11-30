@@ -31,8 +31,85 @@ async function getAccount(){
     }
 }
 
+async function updateAccount(field) {
+    const body = new URLSearchParams({
+        id: sessionStorage.getItem("accountId")
+    });
+    if (field === "email") body.set("email", document.getElementById("changeEmail").value);
+    if (field === "password") body.set("password", document.getElementById("changePassword").value);
+
+    const response = await fetch("/api/change-account-information", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to update account");
+}
+
+async function deleteAccount() {
+    if (!confirm("Delete your account and all of its reviews?")) return;
+    const response = await fetch("/api/delete-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ id: sessionStorage.getItem("accountId") })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to delete account");
+    sessionStorage.removeItem("accountId");
+    window.location.href = "/login.html";
+}
+
+async function getMyReviews() {
+    const response = await fetch("/api/my-reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ id: sessionStorage.getItem("accountId") })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to get reviews");
+
+    const container = document.getElementById("myReviews");
+    container.replaceChildren();
+    for (const review of data.data) {
+        const row = document.createElement("div");
+        row.textContent = `${review.itemName} - ${review.menuDate}: ${review.rating}/5 (item average ${review.averageRating.toFixed(1)})`;
+        const edit = document.createElement("a");
+        edit.textContent = " Edit";
+        edit.href = `/item_review.html?itemid=${review.menuItem}&date=${review.menuDate}`;
+        const remove = document.createElement("button");
+        remove.textContent = "Delete";
+        remove.onclick = () => deleteReview(review.menuItem, review.menuDate);
+        row.appendChild(edit);
+        row.appendChild(remove);
+        container.appendChild(row);
+    }
+}
+
+async function deleteReview(menuItem, menuDate) {
+    const response = await fetch("/api/delete-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+            accountId: sessionStorage.getItem("accountId"),
+            menuItem,
+            menuDate
+        })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to delete review");
+    await getMyReviews();
+}
+
 if (sessionStorage.getItem("accountId")) {
     getAccount();
+    getMyReviews();
+    document.getElementById("updateEmail").onclick = () =>
+        updateAccount("email").catch(error => console.error(error.message));
+    document.getElementById("updatePassword").onclick = () =>
+        updateAccount("password").catch(error => console.error(error.message));
+    document.getElementById("deleteAccount").onclick = () =>
+        deleteAccount().catch(error => console.error(error.message));
 
 } else {
     //TODO: remove child elements and display a message if you aren't logged in
