@@ -400,8 +400,11 @@ public class ReviewApp {
      */
     static List<String> getAllergenNames(Connection conn) throws SQLException {
         List<String> names = new ArrayList<>();
-        String sql = "SELECT DISTINCT allergenType FROM allergen " +
-                "WHERE allergenType IS NOT NULL ORDER BY allergenType";
+        String sql = "WITH mostUsedAllergen AS (SELECT a.allergenType, COUNT(mia.allergenId) " +
+                "AS count FROM allergen a JOIN menuItemAllergen mia ON a.allergenId = " +
+                "mia.allergenId GROUP BY allergenType) SELECT DISTINCT a.allergenType " +
+                "FROM allergen a JOIN mostUsedAllergen mua ON a.allergenType = mua.allergenType " +
+                "GROUP BY allergenType ORDER BY mua.count";
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {

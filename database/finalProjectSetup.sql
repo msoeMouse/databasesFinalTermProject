@@ -38,8 +38,8 @@ DROP TABLE IF EXISTS `cafeteriaReviewDb`.`MenuItem` ;
 
 CREATE TABLE IF NOT EXISTS `cafeteriaReviewDb`.`MenuItem` (
   `menuItemId` INT NOT NULL,
-  `itemName` VARCHAR(45) NULL,
-  `itemDescription` VARCHAR(45) NULL,
+  `itemName` VARCHAR(60) NULL,
+  `itemDescription` VARCHAR(200) NULL,
   `calories` INT NULL,
   PRIMARY KEY (`menuItemId`))
 ENGINE = InnoDB;
