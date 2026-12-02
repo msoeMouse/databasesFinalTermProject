@@ -17,10 +17,36 @@ if (!isMenuPage) {
     header.appendChild(menu);
 }
 
+/**
+ * Get email from account id
+ * @returns {Promise<string>} the promise of a document element
+ */
+async function displayEmail() {
+    try {
+        const response = await fetch("/api/account-settings", {
+            method: "POST",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+            body: new URLSearchParams({
+                id: sessionStorage.getItem("accountId")
+            })
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+            console.error("Error with api request: " + response.statusText);
+        } else {
+            return data.email;
+        }
+    } catch (error) {
+        console.error("Cannot request account information: " + error.message);
+    }
+    return "";
+}
+
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
 if (sessionStorage.getItem("accountId")) {
     let accountName = document.createElement("p");
-    accountName.textContent = ("Account: " + sessionStorage.getItem("accountEmail"));
+    accountName.textContent = "Account: " + displayEmail();
 
     let accountSettings = document.createElement("button");
     accountSettings.textContent = "Account Settings";
@@ -32,7 +58,6 @@ if (sessionStorage.getItem("accountId")) {
     logout.textContent = "Log Out";
     logout.onclick = () => {
         sessionStorage.removeItem("accountId");
-        sessionStorage.removeItem("accountEmail");
         location.reload();
     }
 
