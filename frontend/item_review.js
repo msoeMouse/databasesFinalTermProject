@@ -107,7 +107,7 @@ async function submitReview(rating) {
             throw new Error(data.error || `Failed to submit review: ${response.status}`);
         }
 
-        alert("Sucessfully submitted review!");
+        alert("Successfully submitted review!");
     } catch (error) {
         console.error("Request failed: " + error.message);
     }
