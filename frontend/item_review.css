@@ -1,0 +1,17 @@
+body {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+#account-header {
+    align-self: stretch;
+    justify-content: flex-end;
+}
+
+form {
+    margin-top: 80px;
+    display: flex;
+    justify-content: center;
+}

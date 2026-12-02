@@ -8,6 +8,14 @@
  */
 
 let header = document.getElementById("account-header")
+const isMenuPage = location.pathname === "/" || location.pathname.endsWith("/menu.html");
+
+if (!isMenuPage) {
+    const menu = document.createElement("a");
+    menu.textContent = "Menu";
+    menu.href = "/";
+    header.appendChild(menu);
+}
 
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
 if (sessionStorage.getItem("accountId")) {

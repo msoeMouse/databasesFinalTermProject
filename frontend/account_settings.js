@@ -112,7 +112,6 @@ if (sessionStorage.getItem("accountId")) {
         deleteAccount().catch(error => console.error(error.message));
 
 } else {
-    //TODO: remove child elements and display a message if you aren't logged in
     document.getElementById("settings").remove();
     const warning = document.createElement("h2");
     warning.textContent = "Please log in to change account settings!";
