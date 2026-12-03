@@ -3,10 +3,13 @@
  * Author: Jack Brickl
  */
 
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,12 +17,22 @@ import static org.junit.jupiter.api.Assertions.*;
  * UnitTests tests the endpoints of the backend under many conditions
  */
 public class LoginTests {
-    String testEmail="justForTesting";
-    String testPassword="neverFindMeOut";
+    private String testEmail;
 
-    @BeforeAll
-    static void removeTestAccount() {
+    @AfterEach
+    void removeTestAccount() {
+        if (testEmail == null) {
+            return;
+        }
 
+        try (Connection conn = ReviewApp.connect()) {
+            String sql = "DELETE FROM account WHERE email = ?";
+            PreparedStatement pstmt = conn.prepareStatement(sql);
+            pstmt.setString(1, testEmail);
+            pstmt.executeUpdate();
+        } catch (SQLException e) {
+            System.out.println(e.getMessage());
+        }
     }
 
     /**
@@ -28,7 +41,8 @@ public class LoginTests {
      */
     @Test
     void loginHandlerMissingPassword() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("email=abc", "/api/login");
+        testEmail = "test" + System.currentTimeMillis() + "@test.com";
+        TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail, "/api/login");
 
         ReviewApp.handleLogin(exchange);
 
@@ -42,7 +56,7 @@ public class LoginTests {
      */
     @Test
     void loginHandlerMissingEmail() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("password=test123", "/api/login");
+        TestHttpExchange exchange = new TestHttpExchange("password=abc12345", "/api/login");
 
         ReviewApp.handleLogin(exchange);
 
@@ -85,7 +99,8 @@ public class LoginTests {
      */
     @Test
     void loginHandlerWithoutAccount() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
+        testEmail = "test" + System.currentTimeMillis() + "@test.com";
+        TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail + "&password=test123",
                 "/api/login");
 
         ReviewApp.handleLogin(exchange);
