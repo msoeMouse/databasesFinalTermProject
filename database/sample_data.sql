@@ -1,6 +1,6 @@
 -- run finalProjectSetup first
 INSERT INTO account (email, password) VALUES ('jak@msoe.edu', 'SeventyB'), ('chip@msoe.edu', 'SqueakSqueak');
-
+INSERT INTO account (email, password, isStaff) VALUES ('admin@msoe.edu', 'admin', TRUE);
 
 INSERT INTO menuitem VALUES (1, 'Water', 'Fountain Drink', 0), (2, 'Lemonade', 'Fountain Drink', 20),
 (3, 'Soda', 'Fountain Drink', 60), (4, 'Hamburger', 'Angus Beef Patty between wheat buns', 250),
@@ -64,3 +64,5 @@ INSERT INTO cafeteriaMenuListing VALUES (1, "2026-11-17", "Lunch"),
 INSERT INTO cafeteriaMenuListing VALUES (1, "2026-11-27", "Lunch"),
 (2, "2026-11-27", "Lunch"), (4, "2026-11-27", "Dinner"), (5, "2026-11-27", "Lunch"), (6, "2026-11-27", "Breakfast"),
 (7, "2026-11-27", "Dinner"), (8, "2026-11-27", "Breakfast");
+
+INSERT INTO review (accountId, menuItem, menuDate, rating) VALUES (1, 4, "2026-11-27", 3), (2, 1, "2026-11-17", 4);

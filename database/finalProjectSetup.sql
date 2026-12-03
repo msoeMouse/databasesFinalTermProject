@@ -90,7 +90,8 @@ CREATE TABLE IF NOT EXISTS `cafeteriaReviewDb`.`Review` (
   `accountId` INT NOT NULL,
   `menuItem` INT NOT NULL,
   `menuDate` DATE NOT NULL,
-  `rating` ENUM('1', '2', '3', '4', '5') NOT NULL,
+  `rating` INT NOT NULL,
+  CHECK (`rating` BETWEEN 1 AND 5),
   PRIMARY KEY (`accountId`, `menuItem`, `menuDate`),
   INDEX `menuListingFK_idx` (`menuItem` ASC, `menuDate` ASC) VISIBLE,
   CONSTRAINT `accountIdFK`
