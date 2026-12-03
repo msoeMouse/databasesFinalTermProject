@@ -17,7 +17,8 @@ import static org.mockito.Mockito.*;
 
 public class UnitTests {
 
-    void loginHandler200 throws IOException {
+    @Test
+    void loginHandler200() throws IOException {
             // Arrange
             HttpExchange exchange = mock(HttpExchange.class);
 
@@ -35,7 +36,7 @@ public class UnitTests {
             when(exchange.getResponseBody()).thenReturn(responseBody);
 
             // Act
-            backend.ReviewApp.handleLogin(exchange);
+            ReviewApp.handleLogin(exchange);
 
             // Assert
             verify(exchange).sendResponseHeaders(200, anyLong());
@@ -46,7 +47,7 @@ public class UnitTests {
     }
 
     @Test
-    void loginHandlerMissingUsername throws IOException {
+    void loginHandlerMissingUsername() throws IOException {
         // Arrange
         HttpExchange exchange = mock(HttpExchange.class);
 
