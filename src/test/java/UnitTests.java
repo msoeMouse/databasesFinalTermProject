@@ -45,6 +45,38 @@ public class UnitTests {
         assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
+    @Test
+    void loginHandlerMissingBody() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/login");
+
+        ReviewApp.handleLogin(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    @Test
+    void loginHandlerWithoutValidation() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
+                "/api/login");
+
+        ReviewApp.handleLogin(exchange);
+
+        assertEquals(500, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Unable to complete login"));
+    }
+
+    @Test
+    void loginHandlerWithoutAccount() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
+                "/api/login");
+
+        ReviewApp.handleLogin(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Invalid email or password"));
+    }
+
     /**
      * Helper method that creates a mock HTTPExchange.
      */
