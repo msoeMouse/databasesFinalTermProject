@@ -1,0 +1,26 @@
+body {
+    margin: 0;
+}
+
+#account-header {
+    align-items: center;
+    background-color: darkred;
+    box-sizing: border-box;
+    color: white;
+    display: flex;
+    gap: 16px;
+    padding: 12px 20px;
+    width: 100%;
+}
+
+#account-header a {
+    color: white;
+}
+
+#account-header p {
+    margin: 0;
+}
+
+#account-header button {
+    color: black;
+}

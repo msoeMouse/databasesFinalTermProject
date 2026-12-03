@@ -46,7 +46,9 @@ async function displayEmail() {
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
 if (sessionStorage.getItem("accountId")) {
     let accountName = document.createElement("p");
-    accountName.textContent = "Account: " + displayEmail();
+    displayEmail().then((result) => {
+        accountName.textContent = "Account: " + result
+    });
 
     let accountSettings = document.createElement("button");
     accountSettings.textContent = "Account Settings";
