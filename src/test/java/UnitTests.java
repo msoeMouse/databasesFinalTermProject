@@ -3,75 +3,157 @@
  * Author: Jack Brickl
  */
 
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpPrincipal;
 
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 public class UnitTests {
 
     @Test
-    void loginHandler200() throws IOException {
-            // Arrange
-            HttpExchange exchange = mock(HttpExchange.class);
+    void loginHandlerMissingPassword() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc");
 
-            when(exchange.getRequestMethod()).thenReturn("POST");
-            when(exchange.getRequestURI()).thenReturn(URI.create("/api/login"));
+        ReviewApp.handleLogin(exchange);
 
-            String requestBody = "email=abc, password=test123";
-
-            when(exchange.getRequestBody()).thenReturn(
-                    new ByteArrayInputStream(requestBody.getBytes())
-            );
-
-            ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
-
-            when(exchange.getResponseBody()).thenReturn(responseBody);
-
-            // Act
-            ReviewApp.handleLogin(exchange);
-
-            // Assert
-            verify(exchange).sendResponseHeaders(200, anyLong());
-
-            String response = responseBody.toString();
-
-            assertTrue(response.contains("Email and password are required"));
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
     @Test
-    void loginHandlerMissingUsername() throws IOException {
-        // Arrange
-        HttpExchange exchange = mock(HttpExchange.class);
+    void loginHandlerMissingEmail() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("password=test123");
 
-        when(exchange.getRequestMethod()).thenReturn("POST");
-        when(exchange.getRequestURI()).thenReturn(URI.create("/api/login"));
-
-        String requestBody = "email=abc";
-
-        when(exchange.getRequestBody()).thenReturn(
-                new ByteArrayInputStream(requestBody.getBytes())
-        );
-
-        ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
-
-        when(exchange.getResponseBody()).thenReturn(responseBody);
-
-        // Act
         ReviewApp.handleLogin(exchange);
 
-        // Assert
-        verify(exchange).sendResponseHeaders(400, anyLong());
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
 
-        String response = responseBody.toString();
+    private static final class TestLoginExchange extends TestHttpExchange {
+        private TestLoginExchange(String requestBody) {
+            super(requestBody);
+        }
+    }
 
-        assertTrue(response.contains("Email and password are required"));
+    /**
+     * Helper method that creates a mock HTTPExchange.
+     */
+    private static class TestHttpExchange extends HttpExchange {
+        private final Headers requestHeaders = new Headers();
+        private final Headers responseHeaders = new Headers();
+        private final Map<String, Object> attributes = new HashMap<>();
+        private InputStream requestBody;
+        private final ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
+        private int responseCode = -1;
+
+        private TestHttpExchange(String requestBody) {
+            this.requestBody = new ByteArrayInputStream(requestBody.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public Headers getRequestHeaders() {
+            return requestHeaders;
+        }
+
+        @Override
+        public Headers getResponseHeaders() {
+            return responseHeaders;
+        }
+
+        @Override
+        public URI getRequestURI() {
+            return URI.create("/api/login");
+        }
+
+        @Override
+        public String getRequestMethod() {
+            return "POST";
+        }
+
+        @Override
+        public HttpContext getHttpContext() {
+            return null;
+        }
+
+        @Override
+        public void close() {
+        }
+
+        @Override
+        public InputStream getRequestBody() {
+            return requestBody;
+        }
+
+        @Override
+        public OutputStream getResponseBody() {
+            return responseBody;
+        }
+
+        @Override
+        public void sendResponseHeaders(int responseCode, long responseLength) {
+            this.responseCode = responseCode;
+        }
+
+        @Override
+        public InetSocketAddress getRemoteAddress() {
+            return null;
+        }
+
+        @Override
+        public int getResponseCode() {
+            return responseCode;
+        }
+
+        @Override
+        public InetSocketAddress getLocalAddress() {
+            return null;
+        }
+
+        @Override
+        public String getProtocol() {
+            return "HTTP/1.1";
+        }
+
+        @Override
+        public Object getAttribute(String name) {
+            return attributes.get(name);
+        }
+
+        @Override
+        public void setAttribute(String name, Object value) {
+            attributes.put(name, value);
+        }
+
+        @Override
+        public void setStreams(InputStream input, OutputStream output) {
+            if (input != null) {
+                requestBody = input;
+            }
+        }
+
+        @Override
+        public HttpPrincipal getPrincipal() {
+            return null;
+        }
+
+        private String responseBody() {
+            return responseBody.toString();
+        }
     }
 }
