@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,10 +27,17 @@ public class LoginTests {
         }
 
         try (Connection conn = ReviewApp.connect()) {
-            String sql = "DELETE FROM account WHERE email = ?";
-            PreparedStatement pstmt = conn.prepareStatement(sql);
-            pstmt.setString(1, testEmail);
-            pstmt.executeUpdate();
+            String sql_get = "SELECT accountId FROM account WHERE email = ?";
+            PreparedStatement psGet = conn.prepareStatement(sql_get);
+            psGet.setString(1, testEmail);
+
+            ResultSet rs = psGet.executeQuery();
+
+            String sqlRemove = "DELETE FROM account WHERE accountId = ?";
+            PreparedStatement psDelete = conn.prepareStatement(sqlRemove);
+            psDelete.setString(1, rs.getString(1));
+            psDelete.executeUpdate();
+
         } catch (SQLException e) {
             System.out.println(e.getMessage());
         }
