@@ -145,6 +145,19 @@ public class UnitTests {
     }
 
     /**
+     * Succeed at sign up with email and password
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerPass() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc@com&password=b", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(201, exchange.getResponseCode());
+    }
+
+    /**
      * Helper method that creates a mock HTTPExchange.
      */
     private static class TestHttpExchange extends HttpExchange {
