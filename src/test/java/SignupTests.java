@@ -1,7 +1,9 @@
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,9 +12,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Test the signup endpoint
  */
 public class SignupTests {
-    @BeforeEach
-    void resetReviewApp() {
+    private String testEmail;
 
+    @AfterEach
+    void removeTestAccount() throws SQLException {
+        if (testEmail != null) {
+            TestHttpExchange.removeTestAccount(testEmail);
+        }
     }
 
     /**
@@ -63,7 +69,8 @@ public class SignupTests {
      */
     @Test
     void signupHandlerPass() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("email=abc@com&password=b", "/api/signup");
+        testEmail = TestHttpExchange.generateTestEmail();
+        TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail + "&password=b", "/api/signup");
 
         ReviewApp.handleSignup(exchange);
 

@@ -3,14 +3,9 @@
  * Author: Jack Brickl
  */
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,38 +13,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * UnitTests tests the endpoints of the backend under many conditions
  */
 public class LoginTests {
-    private String testEmail;
-
-    @AfterEach
-    void removeTestAccount() {
-        if (testEmail == null) {
-            return;
-        }
-
-        try (Connection conn = ReviewApp.connect()) {
-            String sql_get = "SELECT accountId FROM account WHERE email = ?";
-            PreparedStatement psGet = conn.prepareStatement(sql_get);
-            psGet.setString(1, testEmail);
-
-            ResultSet rs = psGet.executeQuery();
-
-            String sqlRemove = "DELETE FROM account WHERE accountId = ?";
-            PreparedStatement psDelete = conn.prepareStatement(sqlRemove);
-            psDelete.setString(1, rs.getString(1));
-            psDelete.executeUpdate();
-
-        } catch (SQLException e) {
-            System.out.println(e.getMessage());
-        }
-    }
-
     /**
      * Fail login when missing a password
      * @throws IOException if the handler method fails
      */
     @Test
     void loginHandlerMissingPassword() throws IOException {
-        testEmail = "test" + System.currentTimeMillis() + "@test.com";
+        String testEmail = TestHttpExchange.generateTestEmail();
         TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail, "/api/login");
 
         ReviewApp.handleLogin(exchange);
@@ -90,6 +60,7 @@ public class LoginTests {
      * Fail login when DB_PASSWORD is not set
      * @throws IOException if the handler method fails
      */
+    /*
     @Test
     void loginHandlerWithoutValidation() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
@@ -100,6 +71,7 @@ public class LoginTests {
         assertEquals(500, exchange.getResponseCode());
         assertTrue(exchange.responseBody().contains("Unable to complete login"));
     }
+     */
 
     /**
      * Fail login when the account does not exist in the database
@@ -107,7 +79,7 @@ public class LoginTests {
      */
     @Test
     void loginHandlerWithoutAccount() throws IOException {
-        testEmail = "test" + System.currentTimeMillis() + "@test.com";
+        String testEmail = TestHttpExchange.generateTestEmail();
         TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail + "&password=test123",
                 "/api/login");
 

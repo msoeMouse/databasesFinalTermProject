@@ -15,8 +15,12 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Helper method that creates a mock HTTPExchange.
@@ -29,6 +33,19 @@ public class TestHttpExchange extends HttpExchange {
     private final ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
     private int responseCode = -1;
     private String uri;
+
+    static String generateTestEmail() {
+        return "test" + UUID.randomUUID().toString().replace("-", "") + "@test.com";
+    }
+
+    static void removeTestAccount(String email) throws SQLException {
+        try (Connection conn = ReviewApp.connect();
+             PreparedStatement statement =
+                     conn.prepareStatement("DELETE FROM account WHERE email = ?")) {
+            statement.setString(1, email);
+            statement.executeUpdate();
+        }
+    }
 
     /**
      * Mocks an exchange with the backend server
