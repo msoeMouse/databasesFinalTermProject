@@ -298,7 +298,7 @@ public class ReviewApp {
         }
     }
 
-    private static void handleSignup(HttpExchange exchange) throws IOException {
+    public static void handleSignup(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/signup")) {
             return;
         }

@@ -23,8 +23,16 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * UnitTests tests the endpoints of the backend under many conditions
+ */
 public class UnitTests {
+    // Login
 
+    /**
+     * Fail login when missing a password
+     * @throws IOException if the handler method fails
+     */
     @Test
     void loginHandlerMissingPassword() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("email=abc", "/api/login");
@@ -35,6 +43,10 @@ public class UnitTests {
         assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
+    /**
+     * Fail login when missing an email
+     * @throws IOException if the handler method fails
+     */
     @Test
     void loginHandlerMissingEmail() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("password=test123", "/api/login");
@@ -45,6 +57,10 @@ public class UnitTests {
         assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
+    /**
+     * Fail login when missing a body
+     * @throws IOException if the handler method fails
+     */
     @Test
     void loginHandlerMissingBody() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("", "/api/login");
@@ -55,6 +71,10 @@ public class UnitTests {
         assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
+    /**
+     * Fail login when DB_PASSWORD is not set
+     * @throws IOException if the handler method fails
+     */
     @Test
     void loginHandlerWithoutValidation() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
@@ -66,6 +86,10 @@ public class UnitTests {
         assertTrue(exchange.responseBody().contains("Unable to complete login"));
     }
 
+    /**
+     * Fail login when the account does not exist in the database
+     * @throws IOException if the handler method fails
+     */
     @Test
     void loginHandlerWithoutAccount() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
@@ -75,6 +99,49 @@ public class UnitTests {
 
         assertEquals(401, exchange.getResponseCode());
         assertTrue(exchange.responseBody().contains("Invalid email or password"));
+    }
+
+    // Signup
+    /**
+     * Fail signup when missing a password
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingPassword() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    /**
+     * Fail signup when missing an email
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingEmail() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("password=test123", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    /**
+     * Fail signup when missing a body
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingBody() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
     }
 
     /**
