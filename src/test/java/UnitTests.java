@@ -27,7 +27,7 @@ public class UnitTests {
 
     @Test
     void loginHandlerMissingPassword() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("email=abc");
+        TestHttpExchange exchange = new TestHttpExchange("email=abc", "/api/login");
 
         ReviewApp.handleLogin(exchange);
 
@@ -37,18 +37,12 @@ public class UnitTests {
 
     @Test
     void loginHandlerMissingEmail() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("password=test123");
+        TestHttpExchange exchange = new TestHttpExchange("password=test123", "/api/login");
 
         ReviewApp.handleLogin(exchange);
 
         assertEquals(400, exchange.getResponseCode());
         assertTrue(exchange.responseBody().contains("Email and password are required"));
-    }
-
-    private static final class TestLoginExchange extends TestHttpExchange {
-        private TestLoginExchange(String requestBody) {
-            super(requestBody);
-        }
     }
 
     /**
@@ -61,9 +55,18 @@ public class UnitTests {
         private InputStream requestBody;
         private final ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
         private int responseCode = -1;
+        private String uri;
 
-        private TestHttpExchange(String requestBody) {
-            this.requestBody = new ByteArrayInputStream(requestBody.getBytes(StandardCharsets.UTF_8));
+        /**
+         * Mocks an exchange with the backend server
+         * @param requestBody Request to mock send to the server
+         * @param uri endpoint to send the mock request to
+         *            Example: "/api/login"
+         */
+        private TestHttpExchange(String requestBody, String uri) {
+            this.requestBody =
+                    new ByteArrayInputStream(requestBody.getBytes(StandardCharsets.UTF_8));
+            this.uri = uri;
         }
 
         @Override
@@ -78,7 +81,7 @@ public class UnitTests {
 
         @Override
         public URI getRequestURI() {
-            return URI.create("/api/login");
+            return URI.create(uri);
         }
 
         @Override
