@@ -1,0 +1,72 @@
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Test the signup endpoint
+ */
+public class SignupTests {
+    @BeforeEach
+    void resetReviewApp() {
+
+    }
+
+    /**
+     * Fail signup when missing a password
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingPassword() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    /**
+     * Fail signup when missing an email
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingEmail() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("password=test123", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    /**
+     * Fail signup when missing a body
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerMissingBody() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("Email and password are required"));
+    }
+
+    /**
+     * Succeed at sign up with email and password
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void signupHandlerPass() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=abc@com&password=b", "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(201, exchange.getResponseCode());
+    }
+}
