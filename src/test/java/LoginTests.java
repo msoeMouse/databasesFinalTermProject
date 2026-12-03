@@ -89,5 +89,24 @@ public class LoginTests {
         assertTrue(exchange.responseBody().contains("Invalid email or password"));
     }
 
-    
+    /**
+     * Login complete after signup is complete
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void loginHandlerAfterSignup() throws IOException {
+        String testEmail = TestHttpExchange.generateTestEmail();
+        TestHttpExchange signup = new TestHttpExchange("email=" + testEmail + "&password=test123",
+                "/api/signup");
+
+        ReviewApp.handleSignup(signup);
+        assertEquals(201, signup.getResponseCode());
+
+        TestHttpExchange login = new TestHttpExchange("email=" + testEmail + "&password=test123",
+                "/api/login");
+
+        ReviewApp.handleLogin(login);
+
+        assertEquals(200, login.getResponseCode());
+    }
 }
