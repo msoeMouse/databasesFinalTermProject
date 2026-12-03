@@ -1,5 +1,3 @@
-package backend;
-
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -257,20 +255,6 @@ public class ReviewApp {
     }
 
     /**
-     * Delete a given user account from a user id
-     * @param conn Connection to the database
-     * @param userId Id of the account that should be deleted
-     * @throws SQLException if the connection is faulty
-     */
-    private static void deleteAccount(Connection conn, int userId) throws SQLException {
-        String sql = "DELETE FROM account WHERE accountId = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
-            ps.execute();
-        }
-    }
-
-    /**
      * Delete a user review
      * @param conn Connection to the database
      * @param userId id of the account that made the review
@@ -289,7 +273,7 @@ public class ReviewApp {
         }
     }
 
-    private static void handleLogin(HttpExchange exchange) throws IOException {
+    public static void handleLogin(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/login")) {
             return;
         }
