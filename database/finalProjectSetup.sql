@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS `cafeteriaReviewDb`.`Account` (
   `accountId` INT NOT NULL AUTO_INCREMENT,
   `email` VARCHAR(60) NOT NULL,
   `password` VARCHAR(45) NOT NULL,
+  `isStaff` BOOLEAN NOT NULL DEFAULT 0,
   PRIMARY KEY (`accountId`),
   UNIQUE INDEX `accountEmail_UNIQUE` (`email` ASC))
 ENGINE = InnoDB;
@@ -37,7 +38,7 @@ ENGINE = InnoDB;
 DROP TABLE IF EXISTS `cafeteriaReviewDb`.`MenuItem` ;
 
 CREATE TABLE IF NOT EXISTS `cafeteriaReviewDb`.`MenuItem` (
-  `menuItemId` INT NOT NULL,
+  `menuItemId` INT NOT NULL AUTO_INCREMENT,
   `itemName` VARCHAR(60) NULL,
   `itemDescription` VARCHAR(200) NULL,
   `calories` INT NULL,
