@@ -778,6 +778,62 @@ public class ReviewApp {
     }
 
     /**
+     * Get all menu items in the system - staff only
+     * @param conn Connection to the database
+     * @return A list of menu items objects
+     * @throws SQLException if the connection is faulty
+     */
+    private static List<Object[]> getAllMenuItems(Connection conn) throws SQLException {
+        List<Object[]> rows = new ArrayList<>();
+        String sql =
+                "SELECT i.menuItemId, i.itemName, i.itemDescription, i.calories, a.allergenType " +
+                        "FROM menuitem i " +
+                        "JOIN menuitemallergen mia ON i.menuItemId = mia.menuItemId " +
+                        "JOIN allergen a ON a.allergenId = mia.allergenId " +
+                        "ORDER BY itemName;";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new Object[] {
+                            rs.getInt("menuItemId"),
+                            rs.getString("itemName"),
+                            rs.getString("itemDescription"),
+                            rs.getInt("itemCalories"),
+                            //TODO get allergens
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * On staff screen, show every menu posted to the site, sorted by most recent date
+     * @param conn Connection to the database
+     * @return A list of all menu dates and associated menu item names
+     * @throws SQLException if the connection or query is faulty
+     */
+    private static List<Object[]> getMenusFromAllDates(Connection conn) throws SQLException {
+        List<Object[]> rows = new ArrayList<>();
+        String sql =
+                "SELECT cml.menuDate, i.itemName " +
+                        "FROM cafeteriaMenuListing cml " +
+                        "JOIN menuItem i ON cml.menuItemId = i.menuItemId " +
+                        "ORDER BY menuDate DESC;";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new Object[] {
+                            rs.getDate("menuDate").toString(),
+                            rs.getInt("menuItemId")
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+
+    /**
      * Filter each handle method to only accept requests to their endpoint
      * @param exchange HTTP exchange of information
      * @param expectedPath expected path to the API
