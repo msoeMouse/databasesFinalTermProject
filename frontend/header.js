@@ -24,7 +24,7 @@ if (!isMenuPage) {
  */
 async function displayEmail() {
     try {
-        const response = await fetch("/api/account-settings", {
+        const response = await fetch("/api/account-information", {
             method: "POST",
             headers: {"Content-Type": "application/x-www-form-urlencoded"},
             body: new URLSearchParams({

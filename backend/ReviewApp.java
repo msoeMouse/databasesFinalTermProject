@@ -616,9 +616,9 @@ public class ReviewApp {
             Object[] getAccount = getAccountFromId(conn, id);
             assert getAccount != null;
             String toSend = "{\"email\": \"" + getAccount[0] +
-                    "\", \"password\":\"" + getAccount[1] +
-                    "\", \"isStaff\":" + getAccount[2] +
-                    "\"}";
+                    "\", \"password\": \"" + getAccount[1] +
+                    "\", \"isStaff\": " + getAccount[2] +
+                    "}";
             sendJson(exchange, 201, toSend);
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
