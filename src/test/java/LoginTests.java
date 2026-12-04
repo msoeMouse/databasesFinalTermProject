@@ -1,5 +1,5 @@
 /**
- * Test the features of the ReviewApp class
+ * Test the login endpoint
  * Author: Jack Brickl
  */
 

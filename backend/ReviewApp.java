@@ -427,7 +427,7 @@ public class ReviewApp {
      * @param exchange
      * @throws IOException
      */
-    private static void handleMenu(HttpExchange exchange) throws IOException {
+    public static void handleMenu(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/menu")) {
             return;
         }
