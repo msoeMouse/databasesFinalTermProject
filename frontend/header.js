@@ -9,7 +9,6 @@
 
 let header = document.getElementById("account-header");
 const isMenuPage = location.pathname === "/" || location.pathname.endsWith("/menu.html");
-let showStaffTools = false;
 
 if (!isMenuPage) {
     const menu = document.createElement("a");
@@ -20,7 +19,8 @@ if (!isMenuPage) {
 
 /**
  * Get email from account id
- * @returns {Promise<string>} the promise of a document element
+ * @returns {Promise<{email: string, isStaff: boolean}>} the email of the account, and if they are
+ * allowed access to staff-only menus
  */
 async function displayEmail() {
     try {
@@ -36,20 +36,35 @@ async function displayEmail() {
         if (!response.ok) {
             console.error("Error with api request: " + response.statusText);
         } else {
-            showStaffTools = data.isStaff;
-            return data.email;
+            return {email: data.email, isStaff: data.isStaff};
         }
     } catch (error) {
         console.error("Cannot request account information: " + error.message);
     }
-    return "";
+    return {email: "", isStaff: false};
 }
 
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
 if (sessionStorage.getItem("accountId")) {
     let accountName = document.createElement("p");
-    displayEmail().then((result) => {
-        accountName.textContent = "Account: " + result
+    displayEmail().then((accountInfo) => {
+        accountName.textContent = "Account: " + accountInfo.email;
+
+        if (accountInfo.isStaff) {
+            let editItems = document.createElement("button");
+            editItems.textContent = "Add Items";
+            editItems.onclick = () => {
+                location.href = "/account_settings.html"
+            }
+            let editMenus = document.createElement("button");
+            editMenus.textContent = "Add Items to Menus";
+            editMenus.onclick = () => {
+                location.href = "/account_settings.html"
+            }
+
+            header.insertBefore(editItems, accountSettings);
+            header.insertBefore(editMenus, accountSettings);
+        }
     });
 
     let accountSettings = document.createElement("button");
