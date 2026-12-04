@@ -37,6 +37,8 @@ public class ReviewApp {
         server.createContext("/api/delete-account", ReviewApp::deleteAccountHandler);
         server.createContext("/api/my-reviews", ReviewApp::handleMyReviews);
         server.createContext("/api/delete-review", ReviewApp::handleDeleteReview);
+        //staff endpoints
+        server.createContext("/api/staff/all-menu-items", ReviewApp::handleGetAllMenuItems);
         server.createContext("/", ReviewApp::handleFrontend);
         server.start();
         System.out.println("Application running at http://localhost:" + port);
@@ -798,13 +800,33 @@ public class ReviewApp {
                             rs.getInt("menuItemId"),
                             rs.getString("itemName"),
                             rs.getString("itemDescription"),
-                            rs.getInt("itemCalories"),
+                            rs.getInt("calories"),
                             //TODO get allergens
                     });
                 }
             }
         }
         return rows;
+    }
+
+    /**
+     * Handles an api request to get all menu items
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleGetAllMenuItems(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/all-menu-items")) {
+            return;
+        }
+        try (Connection conn = connect()) {
+            getAllMenuItems(conn);
+            sendJson(exchange, 200, "{\"message\":\"Retrieved all menu items\"}");
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Argument not accepted\"}");
+        } catch (SQLException e) {
+            System.err.println("Failed to retrieve all menu items: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to retrieve all menu items\"}");
+        }
     }
 
     /**

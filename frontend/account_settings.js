@@ -5,9 +5,6 @@
  * Date: 11/25/2026
  */
 
-let initialUsername;
-let initialPassword;
-
 async function getAccount(){
     try {
         const response = await fetch("/api/account-information", {

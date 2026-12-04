@@ -54,12 +54,12 @@ if (sessionStorage.getItem("accountId")) {
             let editItems = document.createElement("button");
             editItems.textContent = "Add Items";
             editItems.onclick = () => {
-                location.href = "/account_settings.html"
+                location.href = "/menu_item_editor.html"
             }
             let editMenus = document.createElement("button");
             editMenus.textContent = "Add Items to Menus";
             editMenus.onclick = () => {
-                location.href = "/account_settings.html"
+                location.href = "/menu_editor.html"
             }
 
             header.insertBefore(editItems, accountSettings);
