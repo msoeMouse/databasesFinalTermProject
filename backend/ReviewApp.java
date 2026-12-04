@@ -274,6 +274,11 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Handle requests to log into an account with an email and password
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
     public static void handleLogin(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/login")) {
             return;
@@ -299,6 +304,11 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Handle requests to add an account
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
     public static void handleSignup(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/signup")) {
             return;
@@ -399,7 +409,12 @@ public class ReviewApp {
         return names;
     }
 
-    private static void handleAllergens(HttpExchange exchange) throws IOException {
+    /**
+     * Handles HTTP requests to get a list of allergens
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleAllergens(HttpExchange exchange) throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             sendJson(exchange, 405, "{\"error\":\"Method not allowed\"}");
             return;
@@ -424,8 +439,8 @@ public class ReviewApp {
 
     /**
      * When loading the page for the cafeteria menu, use a call to list the entire menu
-     * @param exchange
-     * @throws IOException
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
      */
     public static void handleMenu(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/menu")) {
@@ -545,8 +560,8 @@ public class ReviewApp {
 
     /**
      * Get the menu item information on screen
-     * @param exchange
-     * @throws IOException if the connection fails
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
      */
     private static void handleItemReview(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/menu-item")) {
@@ -572,8 +587,8 @@ public class ReviewApp {
 
     /**
      * Allows frontend to submit to backend
-     * @param exchange
-     * @throws IOException if the connection fails
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
      */
     private static void handleSubmitItemReview(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/submit-review")) {
@@ -635,7 +650,7 @@ public class ReviewApp {
      * @param exchange Exchange of information over Http
      * @throws IOException if the connection fails
      */
-    private static void changeAccountInformation(HttpExchange exchange) throws IOException {
+    public static void changeAccountInformation(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/change-account-information")) {
             return;
         }
@@ -662,7 +677,12 @@ public class ReviewApp {
         }
     }
 
-    private static void deleteAccountHandler(HttpExchange exchange) throws IOException {
+    /**
+     * Handles a transaction to delete an account and its associated reviews
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void deleteAccountHandler(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/delete-account")) {
             return;
         }
@@ -699,7 +719,12 @@ public class ReviewApp {
         }
     }
 
-    private static void handleMyReviews(HttpExchange exchange) throws IOException {
+    /**
+     * Handles requests made by account-settings to fetch an account's reviews
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleMyReviews(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/my-reviews")) {
             return;
         }
@@ -728,7 +753,12 @@ public class ReviewApp {
         }
     }
 
-    private static void handleDeleteReview(HttpExchange exchange) throws IOException {
+    /**
+     * Handles an api request to delete a review from an account
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleDeleteReview(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/delete-review")) {
             return;
         }
@@ -747,6 +777,13 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Filter each handle method to only accept requests to their endpoint
+     * @param exchange HTTP exchange of information
+     * @param expectedPath expected path to the API
+     * @return true if the method being requested is allowed
+     * @throws IOException if the request cannot be fulfilled
+     */
     private static boolean requirePost(HttpExchange exchange, String expectedPath) throws IOException {
         if (!expectedPath.equals(exchange.getRequestURI().getPath())) {
             sendJson(exchange, 404, "{\"error\":\"Not found\"}");
@@ -760,6 +797,12 @@ public class ReviewApp {
         return true;
     }
 
+    /**
+     * Read and decode a String sent by an HTTPExchange form
+     * @param exchange HttpExchange to read from
+     * @return Each string key from the form and its corresponding data
+     * @throws IOException if the stream cannot be completely read
+     */
     private static Map<String, String> readForm(HttpExchange exchange) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         byte[] buffer = new byte[1024];
@@ -818,6 +861,13 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Send JSON across the HTTP network
+     * @param exchange the HTTP request and response exchange
+     * @param status number status of the request (such as 200, 400, etc.)
+     * @param body information sent by the HTTP request
+     * @throws IOException if the request or response cannot be read or written
+     */
     private static void sendJson(HttpExchange exchange, int status, String body) throws IOException {
         byte[] content = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
@@ -827,6 +877,11 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Helper method to check if a String value is blank
+     * @param value String to check
+     * @return true if value is null or empty
+     */
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
     }
