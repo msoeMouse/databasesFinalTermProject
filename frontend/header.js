@@ -7,8 +7,9 @@
  * Date: 11/23/2026
  */
 
-let header = document.getElementById("account-header")
+let header = document.getElementById("account-header");
 const isMenuPage = location.pathname === "/" || location.pathname.endsWith("/menu.html");
+let showStaffTools = false;
 
 if (!isMenuPage) {
     const menu = document.createElement("a");
@@ -35,6 +36,7 @@ async function displayEmail() {
         if (!response.ok) {
             console.error("Error with api request: " + response.statusText);
         } else {
+            showStaffTools = data.isStaff;
             return data.email;
         }
     } catch (error) {

@@ -32,7 +32,7 @@ public class ReviewApp {
         server.createContext("/api/allergens", ReviewApp::handleAllergens);
         server.createContext("/api/menu-item", ReviewApp::handleItemReview);
         server.createContext("/api/submit-review", ReviewApp::handleSubmitItemReview);
-        server.createContext("/api/account-settings", ReviewApp::handleLoadAccountSettings);
+        server.createContext("/api/account-information", ReviewApp::handleLoadAccountSettings);
         server.createContext("/api/change-account-information", ReviewApp::changeAccountInformation);
         server.createContext("/api/delete-account", ReviewApp::deleteAccountHandler);
         server.createContext("/api/my-reviews", ReviewApp::handleMyReviews);
@@ -107,14 +107,15 @@ public class ReviewApp {
      * @throws SQLException if the connection or prepared statement fails
      */
     static Object[] getAccountFromId(Connection conn, int id) throws SQLException {
-        String sql = "SELECT email, password FROM Account WHERE accountId = ?";
+        String sql = "SELECT email, password, isStaff FROM Account WHERE accountId = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     return new Object[] { //return email and password
                             rs.getString(1),
-                            rs.getString(2)
+                            rs.getString(2),
+                            rs.getBoolean(3)
                     };
                 }
             }
@@ -605,7 +606,7 @@ public class ReviewApp {
      * @throws IOException if the connection fails
      */
     private static void handleLoadAccountSettings(HttpExchange exchange) throws IOException {
-        if (!requirePost(exchange, "/api/account-settings")) {
+        if (!requirePost(exchange, "/api/account-information")) {
             return;
         }
         Map<String, String> form = readForm(exchange);
@@ -614,7 +615,10 @@ public class ReviewApp {
             int id = Integer.parseInt(form.get("id"));
             Object[] getAccount = getAccountFromId(conn, id);
             assert getAccount != null;
-            String toSend = "{\"email\": \"" + getAccount[0] + "\", \"password\":\"" + getAccount[1] + "\"}";
+            String toSend = "{\"email\": \"" + getAccount[0] +
+                    "\", \"password\":\"" + getAccount[1] +
+                    "\", \"isStaff\":" + getAccount[2] +
+                    "\"}";
             sendJson(exchange, 201, toSend);
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
