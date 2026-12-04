@@ -6,6 +6,7 @@
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -94,7 +95,7 @@ public class LoginTests {
      * @throws IOException if the handler method fails
      */
     @Test
-    void loginHandlerAfterSignup() throws IOException {
+    void loginHandlerAfterSignup() throws IOException, SQLException {
         String testEmail = TestHttpExchange.generateTestEmail();
         TestHttpExchange signup = new TestHttpExchange("email=" + testEmail + "&password=test123",
                 "/api/signup");
@@ -108,5 +109,7 @@ public class LoginTests {
         ReviewApp.handleLogin(login);
 
         assertEquals(200, login.getResponseCode());
+
+        TestHttpExchange.removeTestAccount(testEmail);
     }
 }

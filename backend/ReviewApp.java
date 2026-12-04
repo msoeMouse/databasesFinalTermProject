@@ -605,7 +605,7 @@ public class ReviewApp {
      * @param exchange Exchange of information over Http
      * @throws IOException if the connection fails
      */
-    private static void handleLoadAccountSettings(HttpExchange exchange) throws IOException {
+    public static void handleLoadAccountSettings(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/account-information")) {
             return;
         }

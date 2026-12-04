@@ -17,6 +17,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,12 +39,19 @@ public class TestHttpExchange extends HttpExchange {
         return "test" + UUID.randomUUID().toString().replace("-", "") + "@test.com";
     }
 
-    static void removeTestAccount(String email) throws SQLException {
-        try (Connection conn = ReviewApp.connect();
-             PreparedStatement statement =
-                     conn.prepareStatement("DELETE FROM account WHERE email = ?")) {
-            statement.setString(1, email);
-            statement.executeUpdate();
+    static void removeTestAccount(String testEmail) throws SQLException {
+        try (Connection conn = ReviewApp.connect()) {
+             String sql_get = "SELECT accountId FROM account WHERE email = ?";
+             PreparedStatement psGet = conn.prepareStatement(sql_get);
+             psGet.setString(1, testEmail);
+
+             ResultSet rs = psGet.executeQuery();
+             rs.next();
+
+             String sqlRemove = "DELETE FROM account WHERE accountId = ?";
+             PreparedStatement psDelete = conn.prepareStatement(sqlRemove);
+             psDelete.setInt(1, rs.getInt(1));
+             psDelete.executeUpdate();
         }
     }
 
