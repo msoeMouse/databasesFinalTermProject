@@ -6,6 +6,7 @@ async function addMenuItem() {
     const name = document.getElementById("name").value;
     const description = document.getElementById("description").value;
     const calories = document.getElementById("calories").value;
+    const id = document.getElementById("updateId").value;
 
     const response = await fetch("/api/staff/add-menu-item", {
         method: "POST",
@@ -13,7 +14,8 @@ async function addMenuItem() {
         body: new URLSearchParams({
             itemName: name,
             itemDescription: description,
-            calories: calories
+            calories: calories,
+            menuItemId: id
         })
     });
     const data = await response.json();
@@ -42,6 +44,20 @@ async function deleteMenuItem(id) {
 }
 
 /**
+ * Fill the menu item's values into the text entries when the edit button is clicked
+ * @param id id to put in
+ * @param name name to put in
+ * @param description description to reference
+ * @param calories to fill in calories box
+ */
+function fillValuesForEditing(id, name, description, calories) {
+    document.getElementById("updateId").value = id;
+    document.getElementById("name").value = name;
+    document.getElementById("description").value = description;
+    document.getElementById("calories").value = calories;
+}
+
+/**
  * Handles the editor to list every menu item created for the site
  * @returns {Promise<void>}
  */
@@ -60,7 +76,9 @@ async function getMenuItems() {
         row.textContent = `${item.itemName} | ${item.itemDescription} | Calories: ${item.calories}   `;
         const edit = document.createElement("button");
         edit.textContent = "Edit";
-        //TODO edit.href = `/item_review.html?itemid=${review.menuItem}&date=${review.menuDate}`;
+        edit.onclick = () => fillValuesForEditing(
+            item.menuItem, item.itemName, item.itemDescription, item.calories
+        );
         const remove = document.createElement("button");
         remove.textContent = "Delete";
         remove.onclick = () => deleteMenuItem(item.menuItem);

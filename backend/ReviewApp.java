@@ -917,12 +917,21 @@ public class ReviewApp {
         Map<String, String> form = readForm(exchange);
         try (Connection conn = connect()) {
             String sql = "INSERT INTO menuItem (itemName, itemDescription, calories) VALUES (?, ?, ?)";
+            if (!form.get("menuItemId").isEmpty()) {
+                sql = "UPDATE menuItem SET itemName = ?, itemDescription = ?, calories = ? WHERE menuItemId = ?";
+            }
+
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, form.get("itemName"));
                 ps.setString(2, form.get("itemDescription"));
                 ps.setInt(3, Integer.parseInt(form.get("calories")));
+                if (!form.get("menuItemId").isEmpty()) {
+                    ps.setInt(4, Integer.parseInt(form.get("menuItemId")));
+                }
                 ps.execute();
             }
+
+            sendJson(exchange, 200, "{\"message\":\"Added/edited menu item\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");

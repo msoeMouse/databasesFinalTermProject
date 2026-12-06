@@ -11,13 +11,19 @@
 
     <div>
         <h2>Add Menu Item</h2>
-        <label for="name">Name</label>
-        <input id="name" type="text">
-        <label for="description">Description</label>
-        <input id="description" type="text">
-        <label for="calories">Calories (int)</label>
-        <input id="calories" type="text">
-        <button onclick="addMenuItem()">Add Item to Database</button>
+        <p>
+            <label for="name">Name</label>
+            <input id="name" type="text">
+            <label for="description">Description</label>
+            <input id="description" type="text">
+            <label for="calories">Calories</label>
+            <input id="calories" type="number">
+        </p>
+        <p>
+            <label for="updateId">ID (if you are updating)</label>
+            <input id="updateId" type="number"/>
+            <button onclick="addMenuItem()">Add Item to Database</button>
+        </p>
     </div>
     <div id="item-container">
         <h2>Edit Existing Items</h2>
