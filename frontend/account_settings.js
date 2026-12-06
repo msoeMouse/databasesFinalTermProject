@@ -28,6 +28,11 @@ async function getAccount(){
     }
 }
 
+/**
+ * Contact the change-account-information endpoint to modify an account entry
+ * @param field email or password - determines which field is changed
+ * @returns {Promise<void>}
+ */
 async function updateAccount(field) {
     const body = new URLSearchParams({
         id: sessionStorage.getItem("accountId")
@@ -44,6 +49,10 @@ async function updateAccount(field) {
     if (!response.ok) throw new Error(data.error || "Unable to update account");
 }
 
+/**
+ * Contact the delete-account endpoint to remove an account
+ * @returns {Promise<void>}
+ */
 async function deleteAccount() {
     if (!confirm("Delete your account and all of its reviews?")) return;
     const response = await fetch("/api/delete-account", {
@@ -57,6 +66,10 @@ async function deleteAccount() {
     window.location.href = "/login.html";
 }
 
+/**
+ * Fetch all reviews from the account currently logged in
+ * @returns {Promise<void>}
+ */
 async function getMyReviews() {
     const response = await fetch("/api/my-reviews", {
         method: "POST",
@@ -83,6 +96,12 @@ async function getMyReviews() {
     }
 }
 
+/**
+ * Fetch the delete-review endpoint to delete a review posted by the currently logged in account
+ * @param menuItem id of the menu item to remove
+ * @param menuDate date of the review to be removed
+ * @returns {Promise<void>}
+ */
 async function deleteReview(menuItem, menuDate) {
     const response = await fetch("/api/delete-review", {
         method: "POST",

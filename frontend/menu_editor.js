@@ -1,4 +1,26 @@
 /**
+ * Delete a menu listing on a date
+ * @param menuDate Date to remove from
+ * @param menuItemId menu item to remove
+ * @returns {Promise<void>}
+ */
+async function deleteMenuListing(menuDate, menuItemId) {
+    if (!confirm("Delete this item on this date? This menu item will remain in the database," +
+        " but all reviews tied to this item on this date will be removed.")) return;
+    const response = await fetch("/api/staff/delete-menu-on-date", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+            menuDate: menuDate,
+            menuItem: menuItemId
+        })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to delete menu listing");
+    await getMenus();
+}
+
+/**
  * Handles the menu editor. Returns every menu item listed under a date.
  * @returns {Promise<void>}
  */
@@ -26,7 +48,7 @@ async function getMenus() {
         row.textContent = `${menu.itemName}`;
         const remove = document.createElement("button");
         remove.textContent = "Remove From This Menu";
-        //remove.onclick = () => deleteReview(review.menuItem, review.menuDate);
+        remove.onclick = () => deleteMenuListing(menu.menuDate, menu.menuItemId);
         row.appendChild(remove);
         container.appendChild(row);
     }

@@ -42,6 +42,8 @@ public class ReviewApp {
         //staff endpoints
         server.createContext("/api/staff/all-menu-items", ReviewApp::handleGetAllMenuItems);
         server.createContext("/api/staff/all-menus", ReviewApp::handleGetMenusFromAllDates);
+        server.createContext("/api/staff/delete-menu-item", ReviewApp::handleDeleteMenuItem);
+        server.createContext("/api/staff/delete-menu-on-date", ReviewApp::handleDeleteMenuListing);
         server.createContext("/", ReviewApp::handleFrontend);
         server.start();
         System.out.println("Application running at http://localhost:" + port);
@@ -852,7 +854,7 @@ public class ReviewApp {
     private static List<Object[]> getMenusFromAllDates(Connection conn) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
         String sql =
-                "SELECT cml.menuDate, i.itemName " +
+                "SELECT cml.menuDate, i.menuItemId, i.itemName " +
                         "FROM cafeteriaMenuListing cml " +
                         "JOIN menuItem i ON cml.menuItemId = i.menuItemId " +
                         "ORDER BY menuDate DESC;";
@@ -861,6 +863,7 @@ public class ReviewApp {
                 while (rs.next()) {
                     rows.add(new Object[] {
                             rs.getDate("menuDate").toString(),
+                            rs.getInt("menuItemId"),
                             rs.getString("itemName")
                     });
                 }
@@ -885,7 +888,8 @@ public class ReviewApp {
                 if (i > 0) json.append(',');
                 Object[] m = menuItems.get(i);
                 json.append("{\"menuDate\":").append(jsonString(m[0]))
-                        .append(",\"itemName\":").append(jsonString(m[1]))
+                        .append(",\"menuItemId\":").append(jsonString(m[1]))
+                        .append(",\"itemName\":").append(jsonString(m[2]))
                         .append('}');
             }
             json.append("]}");
