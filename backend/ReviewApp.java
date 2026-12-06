@@ -1,3 +1,5 @@
+package backend;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -790,9 +792,9 @@ public class ReviewApp {
         String sql =
                 "SELECT i.menuItemId, i.itemName, i.itemDescription, i.calories, a.allergenType " +
                         "FROM menuitem i " +
-                        "JOIN menuitemallergen mia ON i.menuItemId = mia.menuItemId " +
-                        "JOIN allergen a ON a.allergenId = mia.allergenId " +
-                        "ORDER BY itemName;";
+                        "LEFT JOIN menuitemallergen mia ON i.menuItemId = mia.menuItemId " +
+                        "LEFT JOIN allergen a ON a.allergenId = mia.allergenId " +
+                        "ORDER BY itemName";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -801,7 +803,7 @@ public class ReviewApp {
                             rs.getString("itemName"),
                             rs.getString("itemDescription"),
                             rs.getInt("calories"),
-                            //TODO get allergens
+                            //TODO get allergens, list them seperately
                     });
                 }
             }
@@ -819,8 +821,19 @@ public class ReviewApp {
             return;
         }
         try (Connection conn = connect()) {
-            getAllMenuItems(conn);
-            sendJson(exchange, 200, "{\"message\":\"Retrieved all menu items\"}");
+            StringBuilder json = new StringBuilder("{\"data\":[");
+            List<Object[]> menuItems = getAllMenuItems(conn);
+            for (int i = 0; i < menuItems.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] m = menuItems.get(i);
+                json.append("{\"menuItem\":").append(m[0])
+                        .append(",\"itemName\":").append(jsonString(m[1]))
+                        .append(",\"itemDescription\":").append(jsonString(m[2]))
+                        .append(",\"calories\":").append(m[3])
+                        .append('}');
+            }
+            json.append("]}");
+            sendJson(exchange, 200, json.toString());
         } catch (IllegalArgumentException e) {
             sendJson(exchange, 400, "{\"error\":\"Argument not accepted\"}");
         } catch (SQLException e) {
