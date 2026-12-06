@@ -479,7 +479,7 @@ public class ReviewApp {
     /**
      * Convert an item on the menu screen to json
      * @param menu item in the object list
-     * @return a json string
+     * @return a JSON string
      */
     static String menuToJson(List<Object[]> menu) {
         StringBuilder json = new StringBuilder("{\"data\":[");
