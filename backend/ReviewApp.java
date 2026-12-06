@@ -41,6 +41,7 @@ public class ReviewApp {
         server.createContext("/api/delete-review", ReviewApp::handleDeleteReview);
         //staff endpoints
         server.createContext("/api/staff/all-menu-items", ReviewApp::handleGetAllMenuItems);
+        server.createContext("/api/staff/all-menus", ReviewApp::handleGetMenusFromAllDates);
         server.createContext("/", ReviewApp::handleFrontend);
         server.start();
         System.out.println("Application running at http://localhost:" + port);
@@ -860,12 +861,41 @@ public class ReviewApp {
                 while (rs.next()) {
                     rows.add(new Object[] {
                             rs.getDate("menuDate").toString(),
-                            rs.getInt("menuItemId")
+                            rs.getString("itemName")
                     });
                 }
             }
         }
         return rows;
+    }
+
+    /**
+     * Handles an api request to get all menus on all dates in the database
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleGetMenusFromAllDates(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/all-menus")) {
+            return;
+        }
+        try (Connection conn = connect()) {
+            StringBuilder json = new StringBuilder("{\"data\":[");
+            List<Object[]> menuItems = getMenusFromAllDates(conn);
+            for (int i = 0; i < menuItems.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] m = menuItems.get(i);
+                json.append("{\"menuDate\":").append(jsonString(m[0]))
+                        .append(",\"itemName\":").append(jsonString(m[1]))
+                        .append('}');
+            }
+            json.append("]}");
+            sendJson(exchange, 200, json.toString());
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Argument not accepted\"}");
+        } catch (SQLException e) {
+            System.err.println("Failed to retrieve all menu items: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to retrieve all menus\"}");
+        }
     }
 
     /**

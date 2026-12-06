@@ -1,8 +1,11 @@
+/**
+ * Handles the editor to list every menu item created for the site
+ * @returns {Promise<void>}
+ */
 async function getMenuItems() {
     const response = await fetch("/api/staff/all-menu-items", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ id: sessionStorage.getItem("accountId") })
+        headers: { "Content-Type": "application/x-www-form-urlencoded" }
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menu items");
