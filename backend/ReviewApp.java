@@ -899,6 +899,102 @@ public class ReviewApp {
     }
 
     /**
+     * Handles a staff API request to delete a menu item
+     * Requires deleting the item, associated menu listing, and reviews
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleDeleteMenuItem(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/delete-menu-item")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            int menuItemId = Integer.parseInt(form.get("menuItem"));
+
+            // Transaction to delete from cafeteriaMenuListing AND any reviews of that item
+            String removeReviews = "DELETE FROM review WHERE menuItem = ?";
+            String removeMenuListings = "DELETE FROM cafeteriaMenuListing WHERE menuItemId = ?";
+            String removeMenuItem = "DELETE FROM menuItem WHERE menuItemId = ?";
+            try (PreparedStatement reviewPs = conn.prepareStatement(removeReviews)) {
+                conn.setAutoCommit(false);
+
+                reviewPs.setInt(1, menuItemId);
+                reviewPs.executeUpdate(); //delete every associated review due to foreign keys
+
+                PreparedStatement listingPs = conn.prepareStatement(removeMenuListings);
+                listingPs.setInt(1, menuItemId);
+                listingPs.executeUpdate(); //delete associated menu listings due to foreign keys
+
+                PreparedStatement itemPs = conn.prepareStatement(removeMenuItem);
+                itemPs.setInt(1, menuItemId);
+                itemPs.executeUpdate(); //delete item from database
+
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+
+            sendJson(exchange, 200,
+                    "{\"message\":\"Deleted menu item, menu listings, and associated reviews\"}");
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu item required\"}");
+        } catch (SQLException e) {
+            System.err.println("Review deletion failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to delete menu item\"}");
+        }
+    }
+
+    /**
+     * Handles a staff API request to remove a reference to a menu item on a specified date
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleDeleteMenuListing(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/delete-menu-on-date")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            Date menuDate = Date.valueOf(form.get("menuDate"));
+            int menuItemId = Integer.parseInt(form.get("menuItem"));
+
+            // Transaction to delete from cafeteriaMenuListing AND any reviews of that item
+            String removeReviews = "DELETE FROM review WHERE menuItem = ? AND menuDate = ?";
+            String removeMenuListing = "DELETE FROM cafeteriaMenuListing WHERE menuItemId = ? AND menuDate = ?";
+            try (PreparedStatement reviewPs = conn.prepareStatement(removeReviews)) {
+                conn.setAutoCommit(false);
+
+                reviewPs.setInt(1, menuItemId);
+                reviewPs.setDate(2, menuDate);
+                reviewPs.executeUpdate(); //delete every associated review due to foreign keys
+
+                PreparedStatement listingPs = conn.prepareStatement(removeMenuListing);
+                listingPs.setInt(1, menuItemId);
+                listingPs.setDate(2, menuDate);
+                listingPs.executeUpdate();
+
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+
+            sendJson(exchange, 200, "{\"message\":\"Deleted menu listing and associated reviews\"}");
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu listing required\"}");
+        } catch (SQLException e) {
+            System.err.println("Review deletion failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to delete menu listing\"}");
+        }
+    }
+
+    /**
      * Filter each handle method to only accept requests to their endpoint
      * @param exchange HTTP exchange of information
      * @param expectedPath expected path to the API
