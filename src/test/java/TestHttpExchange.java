@@ -1,8 +1,9 @@
-/**
+package src.test.java; /**
  * This class is used throughout tests to mock HTTP exchanges
  * Author: Jack Brickl
  */
 
+import backend.ReviewApp;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
@@ -35,11 +36,11 @@ public class TestHttpExchange extends HttpExchange {
     private int responseCode = -1;
     private String uri;
 
-    static String generateTestEmail() {
+    public static String generateTestEmail() {
         return "test" + UUID.randomUUID().toString().replace("-", "") + "@test.com";
     }
 
-    static void removeTestAccount(String testEmail) throws SQLException {
+    public static void removeTestAccount(String testEmail) throws SQLException {
         try (Connection conn = ReviewApp.connect()) {
              String sql_get = "SELECT accountId FROM account WHERE email = ?";
              PreparedStatement psGet = conn.prepareStatement(sql_get);
@@ -154,7 +155,7 @@ public class TestHttpExchange extends HttpExchange {
         return null;
     }
 
-    String responseBody() {
+    public String responseBody() {
         return responseBody.toString();
     }
 }

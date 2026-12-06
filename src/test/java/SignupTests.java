@@ -1,3 +1,6 @@
+package src.test.java;
+
+import backend.ReviewApp;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

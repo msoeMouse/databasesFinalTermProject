@@ -52,4 +52,14 @@ account ID in browser storage is not a secure login session. Use password
 hashing, HTTPS, and server-managed sessions before deploying it.
 
 ## Testing the Application
-1. To run the tests in the /tests directory, [TODO]
+Tests are located in src/test/java directory. To run the tests, follow these steps:
+1. Ensure you have `Maven` installed.
+2. In a terminal, run
+```powershell
+mvn test
+```
+
+### Testing with IntelliJ
+Alternatively, if you have IntelliJ, you can make a configuration with these steps:
+1. Create a JUnit configuration
+2. Set the environment variable ```DB_PASSWORD``` to your SQL server password

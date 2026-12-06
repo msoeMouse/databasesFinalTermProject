@@ -52,7 +52,7 @@ public class ReviewApp {
      * @return a connection manager
      * @throws SQLException if connection fails
      */
-    static Connection connect() throws SQLException {
+    public static Connection connect() throws SQLException {
         String host = envOr("DB_HOST", "localhost");
         String port = envOr("DB_PORT", "3306");
         String db = envOr("DB_NAME", "cafeteriareviewdb");
