@@ -5,9 +5,7 @@
 async function addMenuListing() {
     const menuDate = document.getElementById("add-date").value;
     const menuItemId = document.getElementById("item").value;
-    const period = "Lunch";
-    console.log(menuDate);
-    console.log(menuItemId);
+    const period = document.getElementById("period").value;
 
     const response = await fetch("/api/staff/add-menu", {
         method: "POST",
@@ -30,6 +28,8 @@ async function addMenuListing() {
  * @returns {Promise<void>}
  */
 async function deleteMenuListing(menuDate, menuItemId) {
+    console.log(menuDate);
+    console.log(menuItemId);
     if (!confirm("Delete this item on this date? This menu item will remain in the database," +
         " but all reviews tied to this item on this date will be removed.")) return;
     const response = await fetch("/api/staff/delete-menu-on-date", {
@@ -63,7 +63,7 @@ async function fillOutMenuItemDropdown() {
     for (const item of data.data) {
         const option = document.createElement("option");
 
-        option.value = item.menuItemId;
+        option.value = item.menuItem;
         option.textContent = item.itemName;
 
         dropdown.appendChild(option);

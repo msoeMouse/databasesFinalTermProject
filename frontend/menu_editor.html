@@ -12,9 +12,15 @@
     <div>
         <h2>Add Menu Item on a Date</h2>
         <label for="add-date">Day of Menu</label>
-        <input id="add-date" type="text">
+        <input id="add-date" type="text" placeholder="YYYY-MM-DD">
         <label for="item">Menu Item to Add</label>
         <select name="Menu Item to Add" id="item"></select>
+        <label for="period">Period</label>
+        <select id="period">
+            <option>Breakfast</option>
+            <option>Lunch</option>
+            <option>Dinner</option>
+        </select>
         <button onclick="addMenuListing()">Add to Menu</button>
     </div>
     <div id="menus-container">

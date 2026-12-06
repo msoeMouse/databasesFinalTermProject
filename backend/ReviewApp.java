@@ -952,6 +952,8 @@ public class ReviewApp {
                 ps.setString(3, form.get("mealPeriodName"));
                 ps.execute();
             }
+
+            sendJson(exchange, 200, "{\"message\":\"Added menu listing\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
