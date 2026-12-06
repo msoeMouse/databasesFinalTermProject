@@ -1,17 +1,20 @@
 /**
  * Add a menu listing on a date
- * @param menuDate day the menu item is served
- * @param menuItemId ID of the menu item
- * @param period lunch period this is served. Breakfast, Lunch, or Dinner
  * @returns {Promise<void>}
  */
-async function addMenuListing(menuDate, menuItemId, period) {
+async function addMenuListing() {
+    const menuDate = document.getElementById("add-date").value;
+    const menuItemId = document.getElementById("item").value;
+    const period = "Lunch";
+    console.log(menuDate);
+    console.log(menuItemId);
+
     const response = await fetch("/api/staff/add-menu", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
             menuDate: menuDate,
-            menuItem: menuItemId,
+            menuItemId: menuItemId,
             mealPeriodName: period
         })
     });

@@ -906,6 +906,7 @@ public class ReviewApp {
 
     /**
      * Handles a staff API request to add a menu item into the database
+     * If provided with an existing ID, edit the item instead
      * @param exchange the HTTP request and response exchange
      * @throws IOException if the request or response cannot be read or written
      */
