@@ -21,6 +21,31 @@ async function deleteMenuListing(menuDate, menuItemId) {
 }
 
 /**
+ * Fill the dropdown HTML element with names of all menu items. Visually displays the names, but
+ * the ID will be referenced instead
+ * @returns {Promise<void>}
+ */
+async function fillOutMenuItemDropdown() {
+    const response = await fetch("/api/staff/all-menu-items", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to get menu items");
+
+    const dropdown = document.getElementById("item");
+
+    for (const item of data.data) {
+        const option = document.createElement("option");
+
+        option.value = item.menuItemId;
+        option.textContent = item.itemName;
+
+        dropdown.appendChild(option);
+    }
+}
+
+/**
  * Handles the menu editor. Returns every menu item listed under a date.
  * @returns {Promise<void>}
  */
@@ -54,4 +79,5 @@ async function getMenus() {
     }
 }
 
+fillOutMenuItemDropdown();
 getMenus();
