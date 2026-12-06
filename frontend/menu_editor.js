@@ -1,4 +1,26 @@
 /**
+ * Add a menu listing on a date
+ * @param menuDate day the menu item is served
+ * @param menuItemId ID of the menu item
+ * @param period lunch period this is served. Breakfast, Lunch, or Dinner
+ * @returns {Promise<void>}
+ */
+async function addMenuListing(menuDate, menuItemId, period) {
+    const response = await fetch("/api/staff/add-menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+            menuDate: menuDate,
+            menuItem: menuItemId,
+            mealPeriodName: period
+        })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to delete menu listing");
+    await getMenus();
+}
+
+/**
  * Delete a menu listing on a date
  * @param menuDate Date to remove from
  * @param menuItemId menu item to remove

@@ -42,6 +42,8 @@ public class ReviewApp {
         //staff endpoints
         server.createContext("/api/staff/all-menu-items", ReviewApp::handleGetAllMenuItems);
         server.createContext("/api/staff/all-menus", ReviewApp::handleGetMenusFromAllDates);
+        server.createContext("/api/staff/add-menu-item", ReviewApp::handleAddMenuItem);
+        server.createContext("/api/staff/add-menu", ReviewApp::handleAddMenuListing);
         server.createContext("/api/staff/delete-menu-item", ReviewApp::handleDeleteMenuItem);
         server.createContext("/api/staff/delete-menu-on-date", ReviewApp::handleDeleteMenuListing);
         server.createContext("/", ReviewApp::handleFrontend);
@@ -899,6 +901,63 @@ public class ReviewApp {
         } catch (SQLException e) {
             System.err.println("Failed to retrieve all menu items: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to retrieve all menus\"}");
+        }
+    }
+
+    /**
+     * Handles a staff API request to add a menu item into the database
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleAddMenuItem(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/add-menu-item")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            String sql = "INSERT INTO menuItem (itemName, itemDescription, calories) VALUES (?, ?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, form.get("itemName"));
+                ps.setString(2, form.get("itemDescription"));
+                ps.setInt(3, Integer.parseInt(form.get("calories")));
+                ps.execute();
+            }
+        } catch (SQLException e) {
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
+            } else {
+                System.err.println("Menu request failed: " + e.getMessage());
+                sendJson(exchange, 500, "{\"error\":\"Unable to add menu item\"}");
+            }
+        }
+    }
+
+    /**
+     * Handles a staff API request to add a menu item to a menu date
+     * @param exchange the HTTP request and response exchange
+     * @throws IOException if the request or response cannot be read or written
+     */
+    public static void handleAddMenuListing(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/staff/add-menu")) {
+            return;
+        }
+        Map<String, String> form = readForm(exchange);
+        try (Connection conn = connect()) {
+            String sql = "INSERT INTO cafeteriaMenuListing (menuItemId, menuDate, mealPeriodName)" +
+                    " VALUES (?, ?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, form.get("menuItemId"));
+                ps.setDate(2, Date.valueOf(form.get("menuDate")));
+                ps.setString(3, form.get("mealPeriodName"));
+                ps.execute();
+            }
+        } catch (SQLException e) {
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
+            } else {
+                System.err.println("Menu request failed: " + e.getMessage());
+                sendJson(exchange, 500, "{\"error\":\"Unable to add menu item\"}");
+            }
         }
     }
 
