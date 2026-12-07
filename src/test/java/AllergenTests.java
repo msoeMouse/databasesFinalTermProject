@@ -28,6 +28,17 @@ public class AllergenTests {
     }
 
     /**
+     * Fail when using the PUSH request header instead of GET
+     * @throws IOException if the handler method fails
+     */
+    @Test
+    void useWrongRequest() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/allergens");
+        ReviewApp.handleAllergens(exchange);
+        assertEquals(405, exchange.getResponseCode());
+    }
+
+    /**
      * Private class that uses the GET method instead of the POST method
      */
     private class AllergenHttpExchange extends TestHttpExchange {
