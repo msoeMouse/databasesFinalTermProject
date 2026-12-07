@@ -77,4 +77,5 @@ mvn test
 ### Testing with IntelliJ
 Alternatively, if you have IntelliJ, you can make a configuration with these steps:
 1. Create a JUnit configuration
-2. Set the environment variable ```DB_PASSWORD``` to your SQL server password
+2. Set the environment variable ```DB_PASSWORD``` to the password of the user in 
+the database defined in `database/app_user.sql`.
