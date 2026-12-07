@@ -169,7 +169,7 @@ public class ReviewApp {
         return -1;
     }
 
-    static boolean isValidUserPassword(String password) {
+    public static boolean isValidUserPassword(String password) {
         return !isBlank(password) && password.length() <= 45;
     }
 
@@ -1365,7 +1365,7 @@ public class ReviewApp {
         }
     }
 
-    static String hashPassword(String password) {
+    public static String hashPassword(String password) {
         byte[] salt = new byte[PASSWORD_SALT_BYTES];
         SECURE_RANDOM.nextBytes(salt);
         PBEKeySpec spec = new PBEKeySpec(
@@ -1383,7 +1383,7 @@ public class ReviewApp {
         }
     }
 
-    static boolean verifyPassword(String password, String storedHash) {
+    public static boolean verifyPassword(String password, String storedHash) {
         if (storedHash == null || !storedHash.startsWith(PASSWORD_HASH_PREFIX + "$")) {
             return false;
         }

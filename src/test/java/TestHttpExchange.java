@@ -1,4 +1,4 @@
-package src.test.java; /**
+/**
  * This class is used throughout tests to mock HTTP exchanges
  * Author: Jack Brickl
  */

@@ -2,8 +2,6 @@
  * Test the login endpoint
  * Author: Jack Brickl
  */
-package src.test.java;
-
 import backend.ReviewApp;
 import org.junit.jupiter.api.Test;
 
