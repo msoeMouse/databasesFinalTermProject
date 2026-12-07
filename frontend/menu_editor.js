@@ -60,7 +60,6 @@ async function fillOutMenuItemDropdown() {
     if (!response.ok) throw new Error(data.error || "Unable to get menu items");
 
     const dropdown = document.getElementById("item");
-
     for (const item of data.data) {
         const option = document.createElement("option");
 

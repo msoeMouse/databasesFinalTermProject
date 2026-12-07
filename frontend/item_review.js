@@ -5,15 +5,9 @@
  * Date: 11/17/2026
  */
 
-//Bing AI search helped me get these variables from search bar
-const url = window.location.href;
-const start = url.indexOf("?");
-const separator = url.indexOf("&");
-
-let menuItemId = (start !== -1 && separator !== -1) ?
-    url.substring(start + 8, separator) : "";
-let dateToUse = url.substring(separator + 6);
-//
+const reviewParameters = new URLSearchParams(window.location.search);
+const menuItemId = reviewParameters.get("itemid") || "";
+const dateToUse = reviewParameters.get("date") || "";
 
 let reviewRating = 0;
 
@@ -82,6 +76,11 @@ async function getInfo() {
 async function submitReview(rating) {
     if (rating < 1 || rating > 5) {
         console.error("Rating is out of bounds for 1-5");
+        return;
+    }
+
+    if (!menuItemId || !dateToUse) {
+        console.error("A menu item and menu date are required to submit a review");
         return;
     }
 

@@ -17,12 +17,11 @@ without separate CORS configuration.
    placeholder in `database/app_user.sql` and run the script in Workbench.
    The application user needs data access only, not schema-administration
    privileges.
-3. From PowerShell at the repository root, set the application database
-   password for the
-   current terminal (replace the value with your MySQL password, keeping quotation marks):
+3. From PowerShell at the repository root, set the environment variable `DB_PASSWORD` to
+the password defined in `database/app_user.sql`.
 
    ```powershell
-   $env:DB_PASSWORD = "your-mysql-password"
+   $env:DB_PASSWORD = "CAFETERIA_PLACEHOLDER"
    ```
 
    Optionally set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and

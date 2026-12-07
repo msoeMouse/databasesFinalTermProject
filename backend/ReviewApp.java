@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.*;
+import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -716,15 +717,20 @@ public class ReviewApp {
         int rating;
         int menuItem;
         Date menuDate;
+        String menuDateValue = form.get("menuDate");
+        if (menuDateValue == null || menuDateValue.isBlank()) {
+            sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
+            return;
+        }
         try {
             rating = Integer.parseInt(form.get("rating"));
             menuItem = Integer.parseInt(form.get("menuItem"));
-            menuDate = Date.valueOf(form.get("menuDate"));
+            menuDate = Date.valueOf(menuDateValue);
             if (rating < 1 || rating > 5 || menuItem <= 0) {
                 sendJson(exchange, 400, "{\"error\":\"Valid rating and menu item are required\"}");
                 return;
             }
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | DateTimeException e) {
             sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
             return;
         }
