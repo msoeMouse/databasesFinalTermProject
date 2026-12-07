@@ -1274,6 +1274,11 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Create a secure session for a logged in account
+     * @param accountId id of the account logged in
+     * @return session for the user
+     */
     private static SessionCredentials createSession(int accountId) {
         SESSIONS.entrySet().removeIf(entry -> entry.getValue().expiresAt <= System.currentTimeMillis());
         String sessionToken = randomToken();
@@ -1283,23 +1288,41 @@ public class ReviewApp {
         return new SessionCredentials(sessionToken, csrfToken);
     }
 
+    /**
+     * Generate a random token for a secure session
+     * @return string of random characters
+     */
     private static String randomToken() {
         byte[] token = new byte[32];
         SECURE_RANDOM.nextBytes(token);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
     }
 
+    /**
+     * Create a cookie for a secure session
+     * @param sessionToken token of the session to make a cookie for (get randomToken())
+     * @return cookie to use in the session
+     */
     private static String sessionCookie(String sessionToken) {
         String secure = Boolean.parseBoolean(envOr("COOKIE_SECURE", "false")) ? "; Secure" : "";
         return SESSION_COOKIE + "=" + sessionToken
                 + "; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict" + secure;
     }
 
+    /**
+     * Decommission a cookie for a session
+     * @return string that replaces the cookie
+     */
     private static String expiredSessionCookie() {
         String secure = Boolean.parseBoolean(envOr("COOKIE_SECURE", "false")) ? "; Secure" : "";
         return SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + secure;
     }
 
+    /**
+     * Get the cookie and token associated with a session for use in exchanges
+     * @param exchange exchange to monitor and use to get cookies
+     * @return the trimmed cookie if completed, null if not completed
+     */
     private static String getSessionToken(HttpExchange exchange) {
         String cookieHeader = exchange.getRequestHeaders().getFirst("Cookie");
         if (cookieHeader == null) {
@@ -1315,6 +1338,13 @@ public class ReviewApp {
         return null;
     }
 
+    /**
+     * In most exchanges, require that the user is signed in before exchanges permitted
+     * @param exchange exchange to monitor to see if it has appropriate cookies
+     * @return a valid session if authentication is met,
+     * null if the session fails to get permissions
+     * @throws IOException if sendJson fails
+     */
     private static Session requireAuthenticated(HttpExchange exchange) throws IOException {
         String token = getSessionToken(exchange);
         Session session = token == null ? null : SESSIONS.get(token);
@@ -1336,6 +1366,12 @@ public class ReviewApp {
         return session;
     }
 
+    /**
+     * For operations that only staff should do, verify the account is a staff member
+     * @param exchange exchange to monitor
+     * @return true if staff authentication is met, false otherwise
+     * @throws IOException if sendJson fails
+     */
     private static boolean requireStaff(HttpExchange exchange) throws IOException {
         Session session = requireAuthenticated(exchange);
         if (session == null) {
@@ -1365,6 +1401,12 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Hash a string with the secret key factory
+     * @param password password to hash
+     * @return A string that looks more complex, but is functionally the same as the input.
+     * This is to deter bad behavior from humans accessing the network.
+     */
     public static String hashPassword(String password) {
         byte[] salt = new byte[PASSWORD_SALT_BYTES];
         SECURE_RANDOM.nextBytes(salt);
@@ -1383,6 +1425,12 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Verify that a password and a stored hash string are identical after an equation
+     * @param password password to check
+     * @param storedHash hash string to check
+     * @return true if the password is verified
+     */
     public static boolean verifyPassword(String password, String storedHash) {
         if (storedHash == null || !storedHash.startsWith(PASSWORD_HASH_PREFIX + "$")) {
             return false;
@@ -1417,6 +1465,11 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Check if an email is valid (match with consistency)
+     * @param email email to check
+     * @return true if the email exists, less than 60 characters, and matches a format
+     */
     private static boolean isValidEmail(String email) {
         return email != null && email.length() <= 60
                 && email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
