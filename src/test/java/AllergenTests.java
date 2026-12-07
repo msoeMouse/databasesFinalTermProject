@@ -22,9 +22,23 @@ public class AllergenTests {
      */
     @Test
     void allergenEndpoint() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("", "/api/allergens");
+        AllergenHttpExchange exchange = new AllergenHttpExchange("", "/api/allergens");
         ReviewApp.handleAllergens(exchange);
-        assertEquals(201, exchange.getResponseCode());
+        assertEquals(200, exchange.getResponseCode());
+    }
+
+    /**
+     * Private class that uses the GET method instead of the POST method
+     */
+    private class AllergenHttpExchange extends TestHttpExchange {
+        public AllergenHttpExchange(String requestBody, String uri) {
+            super(requestBody, uri);
+        }
+
+        @Override
+        public String getRequestMethod() {
+            return "GET";
+        }
     }
 
 }
