@@ -25,7 +25,7 @@ DROP TABLE IF EXISTS `cafeteriaReviewDb`.`Account` ;
 CREATE TABLE IF NOT EXISTS `cafeteriaReviewDb`.`Account` (
   `accountId` INT NOT NULL AUTO_INCREMENT,
   `email` VARCHAR(60) NOT NULL,
-  `password` VARCHAR(45) NOT NULL,
+  `password` VARCHAR(255) NOT NULL,
   `isStaff` BOOLEAN NOT NULL DEFAULT 0,
   PRIMARY KEY (`accountId`),
   UNIQUE INDEX `accountEmail_UNIQUE` (`email` ASC))

@@ -9,10 +9,7 @@ async function getAccount(){
     try {
         const response = await fetch("/api/account-information", {
             method: "POST",
-            headers: {"Content-Type": "application/x-www-form-urlencoded"},
-            body: new URLSearchParams({
-                id: sessionStorage.getItem("accountId")
-            })
+            headers: apiHeaders()
         });
         const data = await response.json();
 
@@ -21,7 +18,7 @@ async function getAccount(){
 
         } else {
             document.getElementById("changeEmail").value = data.email;
-            document.getElementById("changePassword").value = data.password;
+            document.getElementById("changePassword").value = "";
         }
     } catch (error) {
         console.error("Cannot request account information: " + error.message);
@@ -34,19 +31,22 @@ async function getAccount(){
  * @returns {Promise<void>}
  */
 async function updateAccount(field) {
-    const body = new URLSearchParams({
-        id: sessionStorage.getItem("accountId")
-    });
+    const body = new URLSearchParams();
     if (field === "email") body.set("email", document.getElementById("changeEmail").value);
     if (field === "password") body.set("password", document.getElementById("changePassword").value);
 
     const response = await fetch("/api/change-account-information", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: apiHeaders(),
         body
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to update account");
+    if (field === "password") {
+        sessionStorage.removeItem("loggedIn");
+        sessionStorage.removeItem("csrfToken");
+        window.location.href = "/login.html";
+    }
 }
 
 /**
@@ -57,12 +57,12 @@ async function deleteAccount() {
     if (!confirm("Delete your account and all of its reviews?")) return;
     const response = await fetch("/api/delete-account", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ id: sessionStorage.getItem("accountId") })
+        headers: apiHeaders()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to delete account");
-    sessionStorage.removeItem("accountId");
+    sessionStorage.removeItem("loggedIn");
+    sessionStorage.removeItem("csrfToken");
     window.location.href = "/login.html";
 }
 
@@ -73,8 +73,7 @@ async function deleteAccount() {
 async function getMyReviews() {
     const response = await fetch("/api/my-reviews", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ id: sessionStorage.getItem("accountId") })
+        headers: apiHeaders()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get reviews");
@@ -105,9 +104,8 @@ async function getMyReviews() {
 async function deleteReview(menuItem, menuDate) {
     const response = await fetch("/api/delete-review", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: apiHeaders(),
         body: new URLSearchParams({
-            accountId: sessionStorage.getItem("accountId"),
             menuItem,
             menuDate
         })
@@ -117,7 +115,7 @@ async function deleteReview(menuItem, menuDate) {
     await getMyReviews();
 }
 
-if (sessionStorage.getItem("accountId")) {
+if (sessionStorage.getItem("loggedIn")) {
     getAccount();
     getMyReviews();
     document.getElementById("updateEmail").onclick = () =>

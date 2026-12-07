@@ -27,7 +27,8 @@ form.addEventListener("submit", async (event) => {
             throw new Error(data.error || `Login failed: ${response.status}`);
         }
 
-        sessionStorage.setItem("accountId", data.accountId);
+        sessionStorage.setItem("loggedIn", "true");
+        sessionStorage.setItem("csrfToken", data.csrfToken);
         status.textContent = "Login successful.";
         window.location.href = "/";
     } catch (error) {

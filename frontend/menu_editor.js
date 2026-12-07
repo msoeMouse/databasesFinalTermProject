@@ -9,7 +9,7 @@ async function addMenuListing() {
 
     const response = await fetch("/api/staff/add-menu", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: apiHeaders(),
         body: new URLSearchParams({
             menuDate: menuDate,
             menuItemId: menuItemId,
@@ -34,7 +34,7 @@ async function deleteMenuListing(menuDate, menuItemId) {
         " but all reviews tied to this item on this date will be removed.")) return;
     const response = await fetch("/api/staff/delete-menu-on-date", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: apiHeaders(),
         body: new URLSearchParams({
             menuDate: menuDate,
             menuItem: menuItemId
@@ -53,7 +53,7 @@ async function deleteMenuListing(menuDate, menuItemId) {
 async function fillOutMenuItemDropdown() {
     const response = await fetch("/api/staff/all-menu-items", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" }
+        headers: apiHeaders()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menu items");
@@ -77,7 +77,7 @@ async function fillOutMenuItemDropdown() {
 async function getMenus() {
     const response = await fetch("/api/staff/all-menus", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" }
+        headers: apiHeaders()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menus");

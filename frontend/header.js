@@ -10,6 +10,13 @@
 let header = document.getElementById("account-header");
 const isMenuPage = location.pathname === "/" || location.pathname.endsWith("/menu.html");
 
+function apiHeaders() {
+    return {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-CSRF-Token": sessionStorage.getItem("csrfToken") || ""
+    };
+}
+
 if (!isMenuPage) {
     const menu = document.createElement("a");
     menu.textContent = "Menu";
@@ -18,7 +25,7 @@ if (!isMenuPage) {
 }
 
 /**
- * Get email from account id
+ * Get email and staff status from the authenticated session
  * @returns {Promise<{email: string, isStaff: boolean}>} the email of the account, and if they are
  * allowed access to staff-only menus
  */
@@ -26,28 +33,35 @@ async function displayEmail() {
     try {
         const response = await fetch("/api/account-information", {
             method: "POST",
-            headers: {"Content-Type": "application/x-www-form-urlencoded"},
-            body: new URLSearchParams({
-                id: sessionStorage.getItem("accountId")
-            })
+            headers: apiHeaders()
         });
         const data = await response.json();
 
         if (!response.ok) {
             console.error("Error with api request: " + response.statusText);
+            if (response.status === 401 || response.status === 403) {
+                sessionStorage.removeItem("loggedIn");
+                sessionStorage.removeItem("csrfToken");
+                return null;
+            }
+            return {email: "", isStaff: false};
         } else {
             return {email: data.email, isStaff: data.isStaff};
         }
     } catch (error) {
         console.error("Cannot request account information: " + error.message);
     }
-    return {email: "", isStaff: false};
+    return null;
 }
 
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
-if (sessionStorage.getItem("accountId")) {
+if (sessionStorage.getItem("loggedIn")) {
     let accountName = document.createElement("p");
     displayEmail().then((accountInfo) => {
+        if (!accountInfo) {
+            location.reload();
+            return;
+        }
         accountName.textContent = "Account: " + accountInfo.email;
 
         if (accountInfo.isStaff) {
@@ -75,9 +89,14 @@ if (sessionStorage.getItem("accountId")) {
 
     let logout = document.createElement("button");
     logout.textContent = "Log Out";
-    logout.onclick = () => {
-        sessionStorage.removeItem("accountId");
-        location.reload();
+    logout.onclick = async () => {
+        try {
+            await fetch("/api/logout", {method: "POST", headers: apiHeaders()});
+        } finally {
+            sessionStorage.removeItem("loggedIn");
+            sessionStorage.removeItem("csrfToken");
+            location.reload();
+        }
     }
 
     header.appendChild(accountName);

@@ -8,7 +8,12 @@ import backend.ReviewApp;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -99,18 +104,69 @@ public class LoginTests {
     @Test
     void loginHandlerAfterSignup() throws IOException, SQLException {
         String testEmail = TestHttpExchange.generateTestEmail();
-        TestHttpExchange signup = new TestHttpExchange("email=" + testEmail + "&password=test123",
+        TestHttpExchange signup = new TestHttpExchange("email=" + testEmail + "&password=b",
                 "/api/signup");
 
         ReviewApp.handleSignup(signup);
         assertEquals(201, signup.getResponseCode());
 
-        TestHttpExchange login = new TestHttpExchange("email=" + testEmail + "&password=test123",
+        try (Connection conn = ReviewApp.connect();
+             PreparedStatement ps = conn.prepareStatement("SELECT password FROM Account WHERE email = ?")) {
+            ps.setString(1, testEmail);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertTrue(rs.getString("password").startsWith("pbkdf2-sha256$"));
+                assertFalse(rs.getString("password").equals("b"));
+            }
+        }
+
+        TestHttpExchange login = new TestHttpExchange("email=" + testEmail + "&password=b",
                 "/api/login");
 
         ReviewApp.handleLogin(login);
 
         assertEquals(200, login.getResponseCode());
+        assertFalse(login.responseBody().contains("accountId"));
+        assertTrue(login.getResponseHeaders().getFirst("Set-Cookie").contains("HttpOnly"));
+        assertTrue(login.getResponseHeaders().getFirst("Set-Cookie").contains("SameSite=Strict"));
+        String cookie = login.getResponseHeaders().getFirst("Set-Cookie").split(";", 2)[0];
+        Matcher csrfMatcher = Pattern.compile("\"csrfToken\":\"([^\"]+)\"")
+                .matcher(login.responseBody());
+        assertTrue(csrfMatcher.find());
+        String csrfToken = csrfMatcher.group(1);
+
+        TestHttpExchange noCsrf = new TestHttpExchange("id=1", "/api/account-information");
+        noCsrf.getRequestHeaders().add("Cookie", cookie);
+        ReviewApp.handleLoadAccountSettings(noCsrf);
+        assertEquals(403, noCsrf.getResponseCode());
+
+        TestHttpExchange accountInformation = new TestHttpExchange("id=1",
+                "/api/account-information");
+        accountInformation.getRequestHeaders().add("Cookie", cookie);
+        accountInformation.getRequestHeaders().add("X-CSRF-Token", csrfToken);
+        ReviewApp.handleLoadAccountSettings(accountInformation);
+        assertEquals(200, accountInformation.getResponseCode());
+        assertTrue(accountInformation.responseBody().contains(testEmail));
+        assertFalse(accountInformation.responseBody().contains("password"));
+
+        TestHttpExchange staffRequest = new TestHttpExchange("", "/api/staff/all-menu-items");
+        staffRequest.getRequestHeaders().add("Cookie", cookie);
+        staffRequest.getRequestHeaders().add("X-CSRF-Token", csrfToken);
+        ReviewApp.handleGetAllMenuItems(staffRequest);
+        assertEquals(403, staffRequest.getResponseCode());
+
+        TestHttpExchange logout = new TestHttpExchange("", "/api/logout");
+        logout.getRequestHeaders().add("Cookie", cookie);
+        logout.getRequestHeaders().add("X-CSRF-Token", csrfToken);
+        ReviewApp.handleLogout(logout);
+        assertEquals(200, logout.getResponseCode());
+        assertTrue(logout.getResponseHeaders().getFirst("Set-Cookie").contains("Max-Age=0"));
+
+        TestHttpExchange afterLogout = new TestHttpExchange("", "/api/my-reviews");
+        afterLogout.getRequestHeaders().add("Cookie", cookie);
+        afterLogout.getRequestHeaders().add("X-CSRF-Token", csrfToken);
+        ReviewApp.handleMyReviews(afterLogout);
+        assertEquals(401, afterLogout.getResponseCode());
 
         TestHttpExchange.removeTestAccount(testEmail);
     }

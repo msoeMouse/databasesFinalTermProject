@@ -10,25 +10,63 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * HTTP API and JDBC operations for the cafeteria review application.
  */
 public class ReviewApp {
     private static final String FRONTEND_DIR = envOr("FRONTEND_DIR", "frontend");
+    private static final String SESSION_COOKIE = "cafeteria_session";
+    private static final String PASSWORD_HASH_PREFIX = "pbkdf2-sha256";
+    private static final int PASSWORD_HASH_ITERATIONS = 600_000;
+    private static final int PASSWORD_SALT_BYTES = 16;
+    private static final int PASSWORD_HASH_BITS = 256;
+    private static final long SESSION_LIFETIME_MILLIS = 30 * 60 * 1000L;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
+
+    private static final class Session {
+        private final int accountId;
+        private final String csrfToken;
+        private final long expiresAt;
+
+        private Session(int accountId, String csrfToken, long expiresAt) {
+            this.accountId = accountId;
+            this.csrfToken = csrfToken;
+            this.expiresAt = expiresAt;
+        }
+    }
+
+    private static final class SessionCredentials {
+        private final String sessionToken;
+        private final String csrfToken;
+
+        private SessionCredentials(String sessionToken, String csrfToken) {
+            this.sessionToken = sessionToken;
+            this.csrfToken = csrfToken;
+        }
+    }
 
     public static void main(String[] args) throws IOException {
         int port = Integer.parseInt(envOr("HTTP_PORT", "8080"));
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/api/login", ReviewApp::handleLogin);
+        server.createContext("/api/logout", ReviewApp::handleLogout);
         server.createContext("/api/signup", ReviewApp::handleSignup);
         server.createContext("/api/menu", ReviewApp::handleMenu);
         server.createContext("/api/allergens", ReviewApp::handleAllergens);
@@ -65,7 +103,7 @@ public class ReviewApp {
         if (password == null) {
             throw new SQLException("DB_PASSWORD environment variable is required");
         }
-        return DriverManager.getConnection(url, envOr("DB_USER", "root"), password);
+        return DriverManager.getConnection(url, envOr("DB_USER", "cafeteria_app"), password);
     }
 
     static String envOr(String name, String fallback) {
@@ -84,7 +122,7 @@ public class ReviewApp {
         String sql = "INSERT INTO Account (email, password) VALUES (?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, email);
-            ps.setString(2, password);
+            ps.setString(2, hashPassword(password));
             ps.executeUpdate();
         }
     }
@@ -98,33 +136,59 @@ public class ReviewApp {
      * @throws SQLException if the connection or prepared statement fails
      */
     static int login(Connection conn, String email, String password) throws SQLException {
-        String sql = "SELECT accountId FROM Account WHERE email = ? AND password = ?";
+        String sql = "SELECT accountId, password FROM Account WHERE email = ?";
+        int accountId;
+        String storedPassword;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, email);
-            ps.setString(2, password);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getInt("accountId") : -1;
+                if (!rs.next()) {
+                    return -1;
+                }
+
+                accountId = rs.getInt("accountId");
+                storedPassword = rs.getString("password");
             }
         }
+        if (verifyPassword(password, storedPassword)) {
+            return accountId;
+        }
+
+        if (!storedPassword.startsWith(PASSWORD_HASH_PREFIX)
+                && MessageDigest.isEqual(
+                password.getBytes(StandardCharsets.UTF_8),
+                storedPassword.getBytes(StandardCharsets.UTF_8))) {
+            try (PreparedStatement update = conn.prepareStatement(
+                    "UPDATE Account SET password = ? WHERE accountId = ?")) {
+                update.setString(1, hashPassword(password));
+                update.setInt(2, accountId);
+                update.executeUpdate();
+            }
+            return accountId;
+        }
+        return -1;
+    }
+
+    static boolean isValidUserPassword(String password) {
+        return !isBlank(password) && password.length() <= 45;
     }
 
     /**
      * Inverse of login: Get an account from an ID
      * @param conn connection to MySQL database
      * @param id internal id of the user in the database
-     * @return an object with the email and password of the user
+     * @return an object with the email and staff status of the user
      * @throws SQLException if the connection or prepared statement fails
      */
     static Object[] getAccountFromId(Connection conn, int id) throws SQLException {
-        String sql = "SELECT email, password, isStaff FROM Account WHERE accountId = ?";
+        String sql = "SELECT email, isStaff FROM Account WHERE accountId = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return new Object[] { //return email and password
+                    return new Object[] {
                             rs.getString(1),
-                            rs.getString(2),
-                            rs.getBoolean(3)
+                            rs.getBoolean(2)
                     };
                 }
             }
@@ -191,7 +255,7 @@ public class ReviewApp {
             throws SQLException {
         String sql = "UPDATE account SET password = ? WHERE accountId = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, password);
+            ps.setString(1, hashPassword(password));
             ps.setInt(2, userId);
 
             ps.execute();
@@ -295,7 +359,7 @@ public class ReviewApp {
         Map<String, String> form = readForm(exchange);
         String email = form.get("email");
         String password = form.get("password");
-        if (isBlank(email) || isBlank(password)) {
+        if (isBlank(email) || !isValidUserPassword(password)) {
             sendJson(exchange, 400, "{\"error\":\"Email and password are required\"}");
             return;
         }
@@ -305,7 +369,13 @@ public class ReviewApp {
             if (accountId == -1) {
                 sendJson(exchange, 401, "{\"error\":\"Invalid email or password\"}");
             } else {
-                sendJson(exchange, 200, "{\"accountId\":" + accountId + "}");
+                String previousToken = getSessionToken(exchange);
+                if (previousToken != null) {
+                    SESSIONS.remove(previousToken);
+                }
+                SessionCredentials credentials = createSession(accountId);
+                exchange.getResponseHeaders().add("Set-Cookie", sessionCookie(credentials.sessionToken));
+                sendJson(exchange, 200, "{\"csrfToken\":" + jsonString(credentials.csrfToken) + "}");
             }
         } catch (SQLException e) {
             System.err.println("Login request failed: " + e.getMessage());
@@ -325,8 +395,9 @@ public class ReviewApp {
         Map<String, String> form = readForm(exchange);
         String email = form.get("email");
         String password = form.get("password");
-        if (isBlank(email) || isBlank(password)) {
-            sendJson(exchange, 400, "{\"error\":\"Email and password are required\"}");
+        if (!isValidEmail(email) || !isValidUserPassword(password)) {
+            sendJson(exchange, 400,
+                    "{\"error\":\"Use a valid email and a password of 1 to 45 characters\"}");
             return;
         }
 
@@ -341,6 +412,19 @@ public class ReviewApp {
                 sendJson(exchange, 500, "{\"error\":\"Unable to create account\"}");
             }
         }
+    }
+
+    public static void handleLogout(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange, "/api/logout")) {
+            return;
+        }
+        String token = getSessionToken(exchange);
+        if (requireAuthenticated(exchange) == null) {
+            return;
+        }
+        SESSIONS.remove(token);
+        exchange.getResponseHeaders().add("Set-Cookie", expiredSessionCookie());
+        sendJson(exchange, 200, "{\"message\":\"Logged out\"}");
     }
 
     /**
@@ -603,16 +687,29 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/submit-review")) {
             return;
         }
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        int rating;
+        int menuItem;
+        Date menuDate;
+        try {
+            rating = Integer.parseInt(form.get("rating"));
+            menuItem = Integer.parseInt(form.get("menuItem"));
+            menuDate = Date.valueOf(form.get("menuDate"));
+            if (rating < 1 || rating > 5 || menuItem <= 0) {
+                sendJson(exchange, 400, "{\"error\":\"Valid rating and menu item are required\"}");
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
+            return;
+        }
 
         try (Connection conn = connect()) {
-            int rating = Integer.parseInt(form.get("rating"));
-            int accountId = Integer.parseInt(form.get("accountID"));
-            int menuItem = Integer.parseInt(form.get("menuItem"));
-
-            Date menuDate = java.sql.Date.valueOf(form.get("menuDate"));
-
-            submitReview(conn, accountId, menuItem, menuDate, rating);
+            submitReview(conn, session.accountId, menuItem, menuDate, rating);
             sendJson(exchange, 201,  "{\"message\":\"Review submitted\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
@@ -625,7 +722,7 @@ public class ReviewApp {
     }
 
     /**
-     * When opening the account settings menu, call a query to get account information as default values
+     * Return the authenticated account's settings information.
      * @param exchange Exchange of information over Http
      * @throws IOException if the connection fails
      */
@@ -633,23 +730,27 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/account-information")) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
 
         try (Connection conn = connect()) {
-            int id = Integer.parseInt(form.get("id"));
-            Object[] getAccount = getAccountFromId(conn, id);
-            assert getAccount != null;
-            String toSend = "{\"email\": \"" + getAccount[0] +
-                    "\", \"password\": \"" + getAccount[1] +
-                    "\", \"isStaff\": " + getAccount[2] +
+            Object[] getAccount = getAccountFromId(conn, session.accountId);
+            if (getAccount == null) {
+                sendJson(exchange, 401, "{\"error\":\"Session account no longer exists\"}");
+                return;
+            }
+            String toSend = "{\"email\": " + jsonString(getAccount[0]) +
+                    ", \"isStaff\": " + getAccount[1] +
                     "}";
-            sendJson(exchange, 201, toSend);
+            sendJson(exchange, 200, toSend);
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
             } else {
                 System.err.println("Request for account settings failed: " + e.getMessage());
-                sendJson(exchange, 500, "{\"error\":\"Unable to get menu item\"}");
+                sendJson(exchange, 500, "{\"error\":\"Unable to get account information\"}");
             }
         }
     }
@@ -663,19 +764,33 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/change-account-information")) {
             return;
         }
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        String email = form.get("email");
+        String password = form.get("password");
+        if (isBlank(email) && isBlank(password)) {
+            sendJson(exchange, 400, "{\"error\":\"Email or password is required\"}");
+            return;
+        }
+        if (!isBlank(email) && !isValidEmail(email)) {
+            sendJson(exchange, 400, "{\"error\":\"A valid email is required\"}");
+            return;
+        }
+        if (!isBlank(password) && !isValidUserPassword(password)) {
+            sendJson(exchange, 400, "{\"error\":\"Password must be 1 to 45 characters\"}");
+            return;
+        }
         try (Connection conn = connect()) {
-            int id = Integer.parseInt(form.get("id"));
-            String email = form.get("email");
-            String password = form.get("password");
-            if (isBlank(email) && isBlank(password)) {
-                sendJson(exchange, 400, "{\"error\":\"Email or password is required\"}");
-                return;
+            updateAccount(conn, session.accountId, email, password);
+            if (!isBlank(password)) {
+                SESSIONS.entrySet().removeIf(
+                        entry -> entry.getValue().accountId == session.accountId);
+                exchange.getResponseHeaders().add("Set-Cookie", expiredSessionCookie());
             }
-            updateAccount(conn, id, email, password);
             sendJson(exchange, 200, "{\"message\":\"Account updated\"}");
-        } catch (NumberFormatException e) {
-            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
                 sendJson(exchange, 409, "{\"error\":\"Conflict in database information\"}");
@@ -695,17 +810,19 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/delete-account")) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
         try (Connection conn = connect()) {
-            int id = Integer.parseInt(form.get("id"));
             conn.setAutoCommit(false);
             try (PreparedStatement reviewDelete = conn.prepareStatement(
                     "DELETE FROM review WHERE accountId = ?");
                  PreparedStatement accountDelete = conn.prepareStatement(
                     "DELETE FROM account WHERE accountId = ?")) {
-                reviewDelete.setInt(1, id);
+                reviewDelete.setInt(1, session.accountId);
                 reviewDelete.executeUpdate();
-                accountDelete.setInt(1, id);
+                accountDelete.setInt(1, session.accountId);
                 int deleted = accountDelete.executeUpdate();
                 if (deleted == 0) {
                     conn.rollback();
@@ -713,6 +830,8 @@ public class ReviewApp {
                     return;
                 }
                 conn.commit();
+                SESSIONS.entrySet().removeIf(entry -> entry.getValue().accountId == session.accountId);
+                exchange.getResponseHeaders().add("Set-Cookie", expiredSessionCookie());
                 sendJson(exchange, 200, "{\"message\":\"Account deleted\"}");
             } catch (SQLException e) {
                 conn.rollback();
@@ -720,8 +839,6 @@ public class ReviewApp {
             } finally {
                 conn.setAutoCommit(true);
             }
-        } catch (NumberFormatException e) {
-            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
         } catch (SQLException e) {
             System.err.println("Account deletion failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to delete account\"}");
@@ -737,11 +854,13 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/my-reviews")) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
         try (Connection conn = connect()) {
-            int id = Integer.parseInt(form.get("id"));
             StringBuilder json = new StringBuilder("{\"data\":[");
-            List<Object[]> reviews = getUserReviews(conn, id);
+            List<Object[]> reviews = getUserReviews(conn, session.accountId);
             for (int i = 0; i < reviews.size(); i++) {
                 if (i > 0) json.append(',');
                 Object[] r = reviews.get(i);
@@ -754,8 +873,6 @@ public class ReviewApp {
             }
             json.append("]}");
             sendJson(exchange, 200, json.toString());
-        } catch (NumberFormatException e) {
-            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
         } catch (SQLException e) {
             System.err.println("Review history request failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to get reviews\"}");
@@ -771,15 +888,27 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/delete-review")) {
             return;
         }
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
-        try (Connection conn = connect()) {
-            int accountId = Integer.parseInt(form.get("accountId"));
-            int menuItemId = Integer.parseInt(form.get("menuItem"));
-            Date menuDate = Date.valueOf(form.get("menuDate"));
-            deleteReview(conn, accountId, menuItemId, menuDate);
-            sendJson(exchange, 200, "{\"message\":\"Review deleted\"}");
+        int menuItemId;
+        Date menuDate;
+        try {
+            menuItemId = Integer.parseInt(form.get("menuItem"));
+            menuDate = Date.valueOf(form.get("menuDate"));
+            if (menuItemId <= 0) {
+                sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
+                return;
+            }
         } catch (IllegalArgumentException e) {
             sendJson(exchange, 400, "{\"error\":\"Valid review information is required\"}");
+            return;
+        }
+        try (Connection conn = connect()) {
+            deleteReview(conn, session.accountId, menuItemId, menuDate);
+            sendJson(exchange, 200, "{\"message\":\"Review deleted\"}");
         } catch (SQLException e) {
             System.err.println("Review deletion failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to delete review\"}");
@@ -823,6 +952,9 @@ public class ReviewApp {
      */
     public static void handleGetAllMenuItems(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/staff/all-menu-items")) {
+            return;
+        }
+        if (!requireStaff(exchange)) {
             return;
         }
         try (Connection conn = connect()) {
@@ -883,6 +1015,9 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/all-menus")) {
             return;
         }
+        if (!requireStaff(exchange)) {
+            return;
+        }
         try (Connection conn = connect()) {
             StringBuilder json = new StringBuilder("{\"data\":[");
             List<Object[]> menuItems = getMenusFromAllDates(conn);
@@ -914,19 +1049,46 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/add-menu-item")) {
             return;
         }
+        if (!requireStaff(exchange)) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        String itemName = form.get("itemName");
+        String itemDescription = form.get("itemDescription");
+        String menuItemIdValue = form.get("menuItemId");
+        String caloriesValue = form.get("calories");
+        int calories;
+        int menuItemId = 0;
+        if (isBlank(itemName) || itemName.length() > 60
+                || (itemDescription != null && itemDescription.length() > 200)) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu item details are required\"}");
+            return;
+        }
+        try {
+            calories = Integer.parseInt(caloriesValue);
+            if (!isBlank(menuItemIdValue)) {
+                menuItemId = Integer.parseInt(menuItemIdValue);
+            }
+            if (calories < 0 || (!isBlank(menuItemIdValue) && menuItemId <= 0)) {
+                sendJson(exchange, 400, "{\"error\":\"Valid menu item details are required\"}");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu item details are required\"}");
+            return;
+        }
         try (Connection conn = connect()) {
             String sql = "INSERT INTO menuItem (itemName, itemDescription, calories) VALUES (?, ?, ?)";
-            if (!form.get("menuItemId").isEmpty()) {
+            if (!isBlank(menuItemIdValue)) {
                 sql = "UPDATE menuItem SET itemName = ?, itemDescription = ?, calories = ? WHERE menuItemId = ?";
             }
 
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, form.get("itemName"));
-                ps.setString(2, form.get("itemDescription"));
-                ps.setInt(3, Integer.parseInt(form.get("calories")));
-                if (!form.get("menuItemId").isEmpty()) {
-                    ps.setInt(4, Integer.parseInt(form.get("menuItemId")));
+                ps.setString(1, itemName);
+                ps.setString(2, itemDescription);
+                ps.setInt(3, calories);
+                if (!isBlank(menuItemIdValue)) {
+                    ps.setInt(4, menuItemId);
                 }
                 ps.execute();
             }
@@ -951,14 +1113,32 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/add-menu")) {
             return;
         }
+        if (!requireStaff(exchange)) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        int menuItemId;
+        Date menuDate;
+        String mealPeriodName = form.get("mealPeriodName");
+        try {
+            menuItemId = Integer.parseInt(form.get("menuItemId"));
+            menuDate = Date.valueOf(form.get("menuDate"));
+            if (menuItemId <= 0 || !("Breakfast".equals(mealPeriodName)
+                    || "Lunch".equals(mealPeriodName) || "Dinner".equals(mealPeriodName))) {
+                sendJson(exchange, 400, "{\"error\":\"Valid menu listing details are required\"}");
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu listing details are required\"}");
+            return;
+        }
         try (Connection conn = connect()) {
             String sql = "INSERT INTO cafeteriaMenuListing (menuItemId, menuDate, mealPeriodName)" +
                     " VALUES (?, ?, ?)";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, form.get("menuItemId"));
-                ps.setDate(2, Date.valueOf(form.get("menuDate")));
-                ps.setString(3, form.get("mealPeriodName"));
+                ps.setInt(1, menuItemId);
+                ps.setDate(2, menuDate);
+                ps.setString(3, mealPeriodName);
                 ps.execute();
             }
 
@@ -983,10 +1163,22 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/delete-menu-item")) {
             return;
         }
+        if (!requireStaff(exchange)) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        int menuItemId;
+        try {
+            menuItemId = Integer.parseInt(form.get("menuItem"));
+            if (menuItemId <= 0) {
+                sendJson(exchange, 400, "{\"error\":\"Valid menu item required\"}");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu item required\"}");
+            return;
+        }
         try (Connection conn = connect()) {
-            int menuItemId = Integer.parseInt(form.get("menuItem"));
-
             // Transaction to delete from cafeteriaMenuListing AND any reviews of that item
             String removeReviews = "DELETE FROM review WHERE menuItem = ?";
             String removeMenuListings = "DELETE FROM cafeteriaMenuListing WHERE menuItemId = ?";
@@ -1032,11 +1224,24 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/delete-menu-on-date")) {
             return;
         }
+        if (!requireStaff(exchange)) {
+            return;
+        }
         Map<String, String> form = readForm(exchange);
+        Date menuDate;
+        int menuItemId;
+        try {
+            menuDate = Date.valueOf(form.get("menuDate"));
+            menuItemId = Integer.parseInt(form.get("menuItem"));
+            if (menuItemId <= 0) {
+                sendJson(exchange, 400, "{\"error\":\"Valid menu listing required\"}");
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid menu listing required\"}");
+            return;
+        }
         try (Connection conn = connect()) {
-            Date menuDate = Date.valueOf(form.get("menuDate"));
-            int menuItemId = Integer.parseInt(form.get("menuItem"));
-
             // Transaction to delete from cafeteriaMenuListing AND any reviews of that item
             String removeReviews = "DELETE FROM review WHERE menuItem = ? AND menuDate = ?";
             String removeMenuListing = "DELETE FROM cafeteriaMenuListing WHERE menuItemId = ? AND menuDate = ?";
@@ -1067,6 +1272,154 @@ public class ReviewApp {
             System.err.println("Review deletion failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to delete menu listing\"}");
         }
+    }
+
+    private static SessionCredentials createSession(int accountId) {
+        SESSIONS.entrySet().removeIf(entry -> entry.getValue().expiresAt <= System.currentTimeMillis());
+        String sessionToken = randomToken();
+        String csrfToken = randomToken();
+        SESSIONS.put(sessionToken, new Session(
+                accountId, csrfToken, System.currentTimeMillis() + SESSION_LIFETIME_MILLIS));
+        return new SessionCredentials(sessionToken, csrfToken);
+    }
+
+    private static String randomToken() {
+        byte[] token = new byte[32];
+        SECURE_RANDOM.nextBytes(token);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
+    }
+
+    private static String sessionCookie(String sessionToken) {
+        String secure = Boolean.parseBoolean(envOr("COOKIE_SECURE", "false")) ? "; Secure" : "";
+        return SESSION_COOKIE + "=" + sessionToken
+                + "; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict" + secure;
+    }
+
+    private static String expiredSessionCookie() {
+        String secure = Boolean.parseBoolean(envOr("COOKIE_SECURE", "false")) ? "; Secure" : "";
+        return SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + secure;
+    }
+
+    private static String getSessionToken(HttpExchange exchange) {
+        String cookieHeader = exchange.getRequestHeaders().getFirst("Cookie");
+        if (cookieHeader == null) {
+            return null;
+        }
+        for (String cookie : cookieHeader.split(";")) {
+            String trimmed = cookie.trim();
+            String prefix = SESSION_COOKIE + "=";
+            if (trimmed.startsWith(prefix)) {
+                return trimmed.substring(prefix.length());
+            }
+        }
+        return null;
+    }
+
+    private static Session requireAuthenticated(HttpExchange exchange) throws IOException {
+        String token = getSessionToken(exchange);
+        Session session = token == null ? null : SESSIONS.get(token);
+        if (session == null || session.expiresAt <= System.currentTimeMillis()) {
+            if (token != null) {
+                SESSIONS.remove(token);
+            }
+            sendJson(exchange, 401, "{\"error\":\"Authentication required\"}");
+            return null;
+        }
+
+        String suppliedCsrfToken = exchange.getRequestHeaders().getFirst("X-CSRF-Token");
+        if (suppliedCsrfToken == null || !MessageDigest.isEqual(
+                session.csrfToken.getBytes(StandardCharsets.UTF_8),
+                suppliedCsrfToken.getBytes(StandardCharsets.UTF_8))) {
+            sendJson(exchange, 403, "{\"error\":\"Invalid CSRF token\"}");
+            return null;
+        }
+        return session;
+    }
+
+    private static boolean requireStaff(HttpExchange exchange) throws IOException {
+        Session session = requireAuthenticated(exchange);
+        if (session == null) {
+            return false;
+        }
+        try (Connection conn = connect();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT isStaff FROM Account WHERE accountId = ?")) {
+            ps.setInt(1, session.accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    SESSIONS.entrySet().removeIf(
+                            entry -> entry.getValue().accountId == session.accountId);
+                    sendJson(exchange, 401, "{\"error\":\"Authentication required\"}");
+                    return false;
+                }
+                if (!rs.getBoolean("isStaff")) {
+                    sendJson(exchange, 403, "{\"error\":\"Staff authorization required\"}");
+                    return false;
+                }
+            }
+            return true;
+        } catch (SQLException e) {
+            System.err.println("Staff authorization failed: " + e.getMessage());
+            sendJson(exchange, 500, "{\"error\":\"Unable to authorize request\"}");
+            return false;
+        }
+    }
+
+    static String hashPassword(String password) {
+        byte[] salt = new byte[PASSWORD_SALT_BYTES];
+        SECURE_RANDOM.nextBytes(salt);
+        PBEKeySpec spec = new PBEKeySpec(
+                password.toCharArray(), salt, PASSWORD_HASH_ITERATIONS, PASSWORD_HASH_BITS);
+        try {
+            byte[] hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(spec).getEncoded();
+            Base64.Encoder encoder = Base64.getEncoder();
+            return PASSWORD_HASH_PREFIX + "$" + PASSWORD_HASH_ITERATIONS + "$"
+                    + encoder.encodeToString(salt) + "$" + encoder.encodeToString(hash);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Password hashing is unavailable", e);
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
+    static boolean verifyPassword(String password, String storedHash) {
+        if (storedHash == null || !storedHash.startsWith(PASSWORD_HASH_PREFIX + "$")) {
+            return false;
+        }
+        String[] parts = storedHash.split("\\$", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+        try {
+            int iterations = Integer.parseInt(parts[1]);
+            if (iterations < 1 || iterations > 2_000_000) {
+                return false;
+            }
+            Base64.Decoder decoder = Base64.getDecoder();
+            byte[] salt = decoder.decode(parts[2]);
+            byte[] expectedHash = decoder.decode(parts[3]);
+            if (salt.length != PASSWORD_SALT_BYTES || expectedHash.length != PASSWORD_HASH_BITS / 8) {
+                return false;
+            }
+            PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, iterations, expectedHash.length * 8);
+            try {
+                byte[] actualHash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                        .generateSecret(spec).getEncoded();
+                return MessageDigest.isEqual(expectedHash, actualHash);
+            } finally {
+                spec.clearPassword();
+            }
+        } catch (IllegalArgumentException e) {
+            return false;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Password verification is unavailable", e);
+        }
+    }
+
+    private static boolean isValidEmail(String email) {
+        return email != null && email.length() <= 60
+                && email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     }
 
     /**
@@ -1163,6 +1516,7 @@ public class ReviewApp {
     private static void sendJson(HttpExchange exchange, int status, String body) throws IOException {
         byte[] content = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.sendResponseHeaders(status, content.length);
         try (OutputStream output = exchange.getResponseBody()) {
             output.write(content);

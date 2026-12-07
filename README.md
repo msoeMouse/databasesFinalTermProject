@@ -8,29 +8,38 @@ You need a running MySQL server, MySQL Workbench, and a JDK. The frontend and
 backend are served from the same Java server, so the browser can call the API
 without separate CORS configuration.
 
-1. In MySQL Workbench, run `database/finalProjectSetup.sql`, then
-   `database/sample_data.sql`.
-2. From PowerShell at the repository root, set the database password for the
+1. For a fresh database, run `database/finalProjectSetup.sql`, then
+   `database/sample_data.sql`. For an existing database, run
+   `database/security_migration.sql` instead; it widens the password column and
+   does not delete existing data. Existing plaintext passwords are upgraded to
+   salted PBKDF2 hashes when their owners next log in.
+2. Create the least-privilege application database user. Replace the password
+   placeholder in `database/app_user.sql` and run the script in Workbench.
+   The application user needs data access only, not schema-administration
+   privileges.
+3. From PowerShell at the repository root, set the application database
+   password for the
    current terminal (replace the value with your MySQL password, keeping quotation marks):
 
    ```powershell
    $env:DB_PASSWORD = "your-mysql-password"
    ```
 
-   Optionally set `DB_HOST`, `DB_PORT`, `DB_NAME`, and `DB_USER`. Defaults are
-   `localhost`, `3306`, `cafeteriareviewdb`, and `root`.
-3. Compile the backend from the repository root:
+   Optionally set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and
+   `COOKIE_SECURE`. Defaults are `localhost`, `3306`, `cafeteriareviewdb`, and
+   `cafeteria_app`; set `COOKIE_SECURE=true` when serving over HTTPS.
+4. Compile the backend from the repository root:
 
    ```powershell
    javac -cp ".;mysql-connector-j-8.4.0.jar" -d out backend\ReviewApp.java
    ```
-4. Start the server in the same terminal:
+5. Start the server in the same terminal:
 
    ```powershell
    java -cp "out;mysql-connector-j-8.4.0.jar" backend.ReviewApp
    ```
 
-5. Open <http://localhost:8080/>. The Java server serves the login page and
+6. Open <http://localhost:8080/>. The Java server serves the login page and
    handles `POST /api/login` and `POST /api/signup`. Stop it with Ctrl+C.
 
 `HTTP_PORT` can override port 8080, and `FRONTEND_DIR` can override the
@@ -46,10 +55,17 @@ unique email index once in Workbench instead:
 ALTER TABLE Account ADD UNIQUE INDEX accountEmail_UNIQUE (email);
 ```
 
-This is a local class-project example, not production authentication: passwords
-are currently stored as plain text in the existing schema, and the returned
-account ID in browser storage is not a secure login session. Use password
-hashing, HTTPS, and server-managed sessions before deploying it.
+Login creates an in-memory server-side session. The browser receives an
+HttpOnly, SameSite cookie and sends a CSRF token with protected requests.
+Sessions expire after 30 minutes and are cleared when the server restarts.
+HTTPS is required outside local development; set `COOKIE_SECURE=true` when
+HTTPS is enabled.
+
+Users enter ordinary passwords of 1 to 45 characters in the signup, login, and
+account settings forms. The application hashes passwords before storing them;
+the long PBKDF2 values in SQL seed files are storage hashes, not passwords to
+enter into the forms. Short passwords are easier to guess, so prefer a longer
+password when practical.
 
 ## Testing the Application
 Tests are located in src/test/java directory. To run the tests, follow these steps:

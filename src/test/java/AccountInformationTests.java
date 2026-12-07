@@ -13,12 +13,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class AccountInformationTests {
 
     @Test
-    void getAccountById() throws IOException {
-        //TODO: use a test Id instead of JAK's ID
+    void accountInformationRequiresASession() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("id=1", "/api/account-information");
 
         ReviewApp.handleLoadAccountSettings(exchange);
 
-        assertEquals(201, exchange.getResponseCode());
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    @Test
+    void suppliedAccountIdDoesNotAuthorizeAccountModification() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange(
+                "id=1&email=attacker%40example.com", "/api/change-account-information");
+
+        ReviewApp.changeAccountInformation(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    @Test
+    void suppliedAccountIdDoesNotAuthorizeReviewDeletion() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange(
+                "accountId=1&menuItem=1&menuDate=2026-11-17", "/api/delete-review");
+
+        ReviewApp.handleDeleteReview(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
     }
 }

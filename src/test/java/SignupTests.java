@@ -34,7 +34,7 @@ public class SignupTests {
         ReviewApp.handleSignup(exchange);
 
         assertEquals(400, exchange.getResponseCode());
-        assertTrue(exchange.responseBody().contains("Email and password are required"));
+        assertTrue(exchange.responseBody().contains("valid email"));
     }
 
     /**
@@ -48,7 +48,7 @@ public class SignupTests {
         ReviewApp.handleSignup(exchange);
 
         assertEquals(400, exchange.getResponseCode());
-        assertTrue(exchange.responseBody().contains("Email and password are required"));
+        assertTrue(exchange.responseBody().contains("valid email"));
     }
 
     /**
@@ -62,7 +62,31 @@ public class SignupTests {
         ReviewApp.handleSignup(exchange);
 
         assertEquals(400, exchange.getResponseCode());
-        assertTrue(exchange.responseBody().contains("Email and password are required"));
+        assertTrue(exchange.responseBody().contains("valid email"));
+    }
+
+    @Test
+    void signupRejectsPasswordsLongerThan45CharactersBeforeDatabaseAccess() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange(
+                "email=" + TestHttpExchange.generateTestEmail() + "&password="
+                        + "a".repeat(46),
+                "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("1 to 45 characters"));
+    }
+
+    @Test
+    void signupRejectsMalformedEmailBeforeDatabaseAccess() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("email=not-an-email&password=test1234",
+                "/api/signup");
+
+        ReviewApp.handleSignup(exchange);
+
+        assertEquals(400, exchange.getResponseCode());
+        assertTrue(exchange.responseBody().contains("valid email"));
     }
 
     /**
@@ -72,7 +96,8 @@ public class SignupTests {
     @Test
     void signupHandlerPass() throws IOException {
         testEmail = TestHttpExchange.generateTestEmail();
-        TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail + "&password=b", "/api/signup");
+        TestHttpExchange exchange = new TestHttpExchange("email=" + testEmail + "&password=b",
+                "/api/signup");
 
         ReviewApp.handleSignup(exchange);
 

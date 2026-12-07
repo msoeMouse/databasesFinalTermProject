@@ -1,6 +1,9 @@
 -- run finalProjectSetup first
-INSERT INTO account (email, password) VALUES ('jak@msoe.edu', 'SeventyB'), ('chip@msoe.edu', 'SqueakSqueak');
-INSERT INTO account (email, password, isStaff) VALUES ('admin@msoe.edu', 'admin', TRUE);
+INSERT INTO account (email, password) VALUES
+('jak@msoe.edu', 'pbkdf2-sha256$600000$BguPxZpGaIm3ZWSUvnJy/w==$z4THkxPJAi1fqgNdBabF8zk/xy14X4h2GQyKYsBrxIE='),
+('chip@msoe.edu', 'pbkdf2-sha256$600000$UoGTZ5PpbRPKe6BCFRQC+g==$7/vIwKRPoUjBzqclW8H41uKHNChXRrJPyfOIzUtHp3k=');
+INSERT INTO account (email, password, isStaff) VALUES
+('admin@msoe.edu', 'pbkdf2-sha256$600000$erZV+Xc+Z6QUFCifHlXWnA==$EdzOuVm5zPdymMFZrWztr4Jq7CVTDCNh6kwJKuF6ymI=', TRUE);
 
 INSERT INTO menuitem VALUES (1, 'Water', 'Fountain Drink', 0), (2, 'Lemonade', 'Fountain Drink', 20),
 (3, 'Soda', 'Fountain Drink', 60), (4, 'Hamburger', 'Angus Beef Patty between wheat buns', 250),

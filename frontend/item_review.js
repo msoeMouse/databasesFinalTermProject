@@ -85,7 +85,7 @@ async function submitReview(rating) {
         return;
     }
 
-    if (!sessionStorage.getItem("accountId")) {
+    if (!sessionStorage.getItem("loggedIn")) {
         console.error("Not logged in!");
         return;
     }
@@ -93,10 +93,9 @@ async function submitReview(rating) {
     try {
         const response = await fetch("/api/submit-review", {
             method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            headers: apiHeaders(),
             body: new URLSearchParams({
                 rating: rating,
-                accountID: sessionStorage.getItem("accountId"),
                 menuItem: menuItemId,
                 menuDate: dateToUse,
             })
