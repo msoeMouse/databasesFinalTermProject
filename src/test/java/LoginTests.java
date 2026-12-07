@@ -124,7 +124,10 @@ public class LoginTests {
         ReviewApp.handleLogin(login);
 
         assertEquals(200, login.getResponseCode());
-        assertFalse(login.responseBody().contains("accountId"));
+        Matcher accountIdMatcher = Pattern.compile("\"accountId\":(\\d+)")
+                .matcher(login.responseBody());
+        assertTrue(accountIdMatcher.find());
+        String accountId = accountIdMatcher.group(1);
         assertTrue(login.getResponseHeaders().getFirst("Set-Cookie").contains("HttpOnly"));
         assertTrue(login.getResponseHeaders().getFirst("Set-Cookie").contains("SameSite=Strict"));
         String cookie = login.getResponseHeaders().getFirst("Set-Cookie").split(";", 2)[0];
@@ -133,21 +136,24 @@ public class LoginTests {
         assertTrue(csrfMatcher.find());
         String csrfToken = csrfMatcher.group(1);
 
-        TestHttpExchange noCsrf = new TestHttpExchange("id=1", "/api/account-information");
+        TestHttpExchange noCsrf = new TestHttpExchange(
+                "id=" + accountId, "/api/account-information");
         noCsrf.getRequestHeaders().add("Cookie", cookie);
         ReviewApp.handleLoadAccountSettings(noCsrf);
         assertEquals(403, noCsrf.getResponseCode());
 
-        TestHttpExchange accountInformation = new TestHttpExchange("id=1",
+        TestHttpExchange accountInformation = new TestHttpExchange("id=" + accountId,
                 "/api/account-information");
         accountInformation.getRequestHeaders().add("Cookie", cookie);
         accountInformation.getRequestHeaders().add("X-CSRF-Token", csrfToken);
         ReviewApp.handleLoadAccountSettings(accountInformation);
         assertEquals(200, accountInformation.getResponseCode());
         assertTrue(accountInformation.responseBody().contains(testEmail));
+        assertTrue(accountInformation.responseBody().contains("\"isStaff\": false"));
         assertFalse(accountInformation.responseBody().contains("password"));
 
-        TestHttpExchange staffRequest = new TestHttpExchange("", "/api/staff/all-menu-items");
+        TestHttpExchange staffRequest = new TestHttpExchange(
+                "id=" + accountId, "/api/staff/all-menu-items");
         staffRequest.getRequestHeaders().add("Cookie", cookie);
         staffRequest.getRequestHeaders().add("X-CSRF-Token", csrfToken);
         ReviewApp.handleGetAllMenuItems(staffRequest);

@@ -40,6 +40,10 @@ public class ReviewApp {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
 
+    /**
+     * A session represents when a user is logged in. This keeps track of the account
+     * they've logged in as, while being secure on the network
+     */
     private static final class Session {
         private final int accountId;
         private final String csrfToken;
@@ -52,6 +56,9 @@ public class ReviewApp {
         }
     }
 
+    /**
+     * Session credentials verify that a user is using the system legitimately
+     */
     private static final class SessionCredentials {
         private final String sessionToken;
         private final String csrfToken;
@@ -59,6 +66,19 @@ public class ReviewApp {
         private SessionCredentials(String sessionToken, String csrfToken) {
             this.sessionToken = sessionToken;
             this.csrfToken = csrfToken;
+        }
+    }
+
+    /**
+     * Requests need to be verified with a form and accountId to prevent outside interference
+     */
+    private static final class AuthenticatedAccountRequest {
+        private final int accountId;
+        private final Map<String, String> form;
+
+        private AuthenticatedAccountRequest(int accountId, Map<String, String> form) {
+            this.accountId = accountId;
+            this.form = form;
         }
     }
 
@@ -375,7 +395,8 @@ public class ReviewApp {
                 }
                 SessionCredentials credentials = createSession(accountId);
                 exchange.getResponseHeaders().add("Set-Cookie", sessionCookie(credentials.sessionToken));
-                sendJson(exchange, 200, "{\"csrfToken\":" + jsonString(credentials.csrfToken) + "}");
+                sendJson(exchange, 200, "{\"accountId\":" + accountId
+                        + ",\"csrfToken\":" + jsonString(credentials.csrfToken) + "}");
             }
         } catch (SQLException e) {
             System.err.println("Login request failed: " + e.getMessage());
@@ -687,11 +708,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/submit-review")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         int rating;
         int menuItem;
         Date menuDate;
@@ -709,7 +730,7 @@ public class ReviewApp {
         }
 
         try (Connection conn = connect()) {
-            submitReview(conn, session.accountId, menuItem, menuDate, rating);
+            submitReview(conn, request.accountId, menuItem, menuDate, rating);
             sendJson(exchange, 201,  "{\"message\":\"Review submitted\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
@@ -730,13 +751,13 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/account-information")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
 
         try (Connection conn = connect()) {
-            Object[] getAccount = getAccountFromId(conn, session.accountId);
+            Object[] getAccount = getAccountFromId(conn, request.accountId);
             if (getAccount == null) {
                 sendJson(exchange, 401, "{\"error\":\"Session account no longer exists\"}");
                 return;
@@ -764,11 +785,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/change-account-information")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         String email = form.get("email");
         String password = form.get("password");
         if (isBlank(email) && isBlank(password)) {
@@ -784,10 +805,10 @@ public class ReviewApp {
             return;
         }
         try (Connection conn = connect()) {
-            updateAccount(conn, session.accountId, email, password);
+            updateAccount(conn, request.accountId, email, password);
             if (!isBlank(password)) {
                 SESSIONS.entrySet().removeIf(
-                        entry -> entry.getValue().accountId == session.accountId);
+                        entry -> entry.getValue().accountId == request.accountId);
                 exchange.getResponseHeaders().add("Set-Cookie", expiredSessionCookie());
             }
             sendJson(exchange, 200, "{\"message\":\"Account updated\"}");
@@ -810,8 +831,8 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/delete-account")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
         try (Connection conn = connect()) {
@@ -820,9 +841,9 @@ public class ReviewApp {
                     "DELETE FROM review WHERE accountId = ?");
                  PreparedStatement accountDelete = conn.prepareStatement(
                     "DELETE FROM account WHERE accountId = ?")) {
-                reviewDelete.setInt(1, session.accountId);
+                reviewDelete.setInt(1, request.accountId);
                 reviewDelete.executeUpdate();
-                accountDelete.setInt(1, session.accountId);
+                accountDelete.setInt(1, request.accountId);
                 int deleted = accountDelete.executeUpdate();
                 if (deleted == 0) {
                     conn.rollback();
@@ -830,7 +851,8 @@ public class ReviewApp {
                     return;
                 }
                 conn.commit();
-                SESSIONS.entrySet().removeIf(entry -> entry.getValue().accountId == session.accountId);
+                SESSIONS.entrySet().removeIf(
+                        entry -> entry.getValue().accountId == request.accountId);
                 exchange.getResponseHeaders().add("Set-Cookie", expiredSessionCookie());
                 sendJson(exchange, 200, "{\"message\":\"Account deleted\"}");
             } catch (SQLException e) {
@@ -854,13 +876,13 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/my-reviews")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
         try (Connection conn = connect()) {
             StringBuilder json = new StringBuilder("{\"data\":[");
-            List<Object[]> reviews = getUserReviews(conn, session.accountId);
+            List<Object[]> reviews = getUserReviews(conn, request.accountId);
             for (int i = 0; i < reviews.size(); i++) {
                 if (i > 0) json.append(',');
                 Object[] r = reviews.get(i);
@@ -888,11 +910,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/delete-review")) {
             return;
         }
-        Session session = requireAuthenticated(exchange);
-        if (session == null) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         int menuItemId;
         Date menuDate;
         try {
@@ -907,7 +929,7 @@ public class ReviewApp {
             return;
         }
         try (Connection conn = connect()) {
-            deleteReview(conn, session.accountId, menuItemId, menuDate);
+            deleteReview(conn, request.accountId, menuItemId, menuDate);
             sendJson(exchange, 200, "{\"message\":\"Review deleted\"}");
         } catch (SQLException e) {
             System.err.println("Review deletion failed: " + e.getMessage());
@@ -954,7 +976,8 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/all-menu-items")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
         try (Connection conn = connect()) {
@@ -1015,7 +1038,8 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/all-menus")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
         try (Connection conn = connect()) {
@@ -1049,10 +1073,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/add-menu-item")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         String itemName = form.get("itemName");
         String itemDescription = form.get("itemDescription");
         String menuItemIdValue = form.get("menuItemId");
@@ -1113,10 +1138,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/add-menu")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         int menuItemId;
         Date menuDate;
         String mealPeriodName = form.get("mealPeriodName");
@@ -1163,10 +1189,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/delete-menu-item")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         int menuItemId;
         try {
             menuItemId = Integer.parseInt(form.get("menuItem"));
@@ -1224,10 +1251,11 @@ public class ReviewApp {
         if (!requirePost(exchange, "/api/staff/delete-menu-on-date")) {
             return;
         }
-        if (!requireStaff(exchange)) {
+        AuthenticatedAccountRequest request = requireAuthenticatedAccountRequest(exchange);
+        if (request == null || !requireStaff(exchange, request.accountId)) {
             return;
         }
-        Map<String, String> form = readForm(exchange);
+        Map<String, String> form = request.form;
         Date menuDate;
         int menuItemId;
         try {
@@ -1366,25 +1394,47 @@ public class ReviewApp {
         return session;
     }
 
-    /**
-     * For operations that only staff should do, verify the account is a staff member
-     * @param exchange exchange to monitor
-     * @return true if staff authentication is met, false otherwise
-     * @throws IOException if sendJson fails
-     */
-    private static boolean requireStaff(HttpExchange exchange) throws IOException {
+    private static AuthenticatedAccountRequest requireAuthenticatedAccountRequest(
+            HttpExchange exchange) throws IOException {
         Session session = requireAuthenticated(exchange);
         if (session == null) {
-            return false;
+            return null;
         }
+
+        Map<String, String> form = readForm(exchange);
+        int requestedAccountId;
+        try {
+            requestedAccountId = Integer.parseInt(form.get("id"));
+            if (requestedAccountId <= 0) {
+                throw new NumberFormatException();
+            }
+        } catch (NumberFormatException e) {
+            sendJson(exchange, 400, "{\"error\":\"Valid account id is required\"}");
+            return null;
+        }
+        if (requestedAccountId != session.accountId) {
+            sendJson(exchange, 403, "{\"error\":\"Account id does not match session\"}");
+            return null;
+        }
+        return new AuthenticatedAccountRequest(requestedAccountId, form);
+    }
+
+    /**
+     * Verify the already-authenticated account is a staff member
+     * @param exchange exchange to monitor
+     * @param accountId authenticated account id
+     * @return true if the account is staff, false otherwise
+     * @throws IOException if sendJson fails
+     */
+    private static boolean requireStaff(HttpExchange exchange, int accountId) throws IOException {
         try (Connection conn = connect();
              PreparedStatement ps = conn.prepareStatement(
                      "SELECT isStaff FROM Account WHERE accountId = ?")) {
-            ps.setInt(1, session.accountId);
+            ps.setInt(1, accountId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     SESSIONS.entrySet().removeIf(
-                            entry -> entry.getValue().accountId == session.accountId);
+                            entry -> entry.getValue().accountId == accountId);
                     sendJson(exchange, 401, "{\"error\":\"Authentication required\"}");
                     return false;
                 }

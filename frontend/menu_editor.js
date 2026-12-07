@@ -10,7 +10,7 @@ async function addMenuListing() {
     const response = await fetch("/api/staff/add-menu", {
         method: "POST",
         headers: apiHeaders(),
-        body: new URLSearchParams({
+        body: accountRequestBody({
             menuDate: menuDate,
             menuItemId: menuItemId,
             mealPeriodName: period
@@ -35,7 +35,7 @@ async function deleteMenuListing(menuDate, menuItemId) {
     const response = await fetch("/api/staff/delete-menu-on-date", {
         method: "POST",
         headers: apiHeaders(),
-        body: new URLSearchParams({
+        body: accountRequestBody({
             menuDate: menuDate,
             menuItem: menuItemId
         })
@@ -53,7 +53,8 @@ async function deleteMenuListing(menuDate, menuItemId) {
 async function fillOutMenuItemDropdown() {
     const response = await fetch("/api/staff/all-menu-items", {
         method: "POST",
-        headers: apiHeaders()
+        headers: apiHeaders(),
+        body: accountRequestBody()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menu items");
@@ -77,7 +78,8 @@ async function fillOutMenuItemDropdown() {
 async function getMenus() {
     const response = await fetch("/api/staff/all-menus", {
         method: "POST",
-        headers: apiHeaders()
+        headers: apiHeaders(),
+        body: accountRequestBody()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menus");

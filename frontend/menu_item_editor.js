@@ -11,7 +11,7 @@ async function addMenuItem() {
     const response = await fetch("/api/staff/add-menu-item", {
         method: "POST",
         headers: apiHeaders(),
-        body: new URLSearchParams({
+        body: accountRequestBody({
             itemName: name,
             itemDescription: description,
             calories: calories,
@@ -34,7 +34,7 @@ async function deleteMenuItem(id) {
     const response = await fetch("/api/staff/delete-menu-item", {
         method: "POST",
         headers: apiHeaders(),
-        body: new URLSearchParams({
+        body: accountRequestBody({
             menuItem: id
         })
     });
@@ -64,7 +64,8 @@ function fillValuesForEditing(id, name, description, calories) {
 async function getMenuItems() {
     const response = await fetch("/api/staff/all-menu-items", {
         method: "POST",
-        headers: apiHeaders()
+        headers: apiHeaders(),
+        body: accountRequestBody()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get menu items");

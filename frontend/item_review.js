@@ -94,7 +94,7 @@ async function submitReview(rating) {
         const response = await fetch("/api/submit-review", {
             method: "POST",
             headers: apiHeaders(),
-            body: new URLSearchParams({
+            body: accountRequestBody({
                 rating: rating,
                 menuItem: menuItemId,
                 menuDate: dateToUse,

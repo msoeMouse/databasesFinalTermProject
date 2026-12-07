@@ -9,7 +9,8 @@ async function getAccount(){
     try {
         const response = await fetch("/api/account-information", {
             method: "POST",
-            headers: apiHeaders()
+            headers: apiHeaders(),
+            body: accountRequestBody()
         });
         const data = await response.json();
 
@@ -31,7 +32,7 @@ async function getAccount(){
  * @returns {Promise<void>}
  */
 async function updateAccount(field) {
-    const body = new URLSearchParams();
+    const body = accountRequestBody();
     if (field === "email") body.set("email", document.getElementById("changeEmail").value);
     if (field === "password") body.set("password", document.getElementById("changePassword").value);
 
@@ -45,6 +46,7 @@ async function updateAccount(field) {
     if (field === "password") {
         sessionStorage.removeItem("loggedIn");
         sessionStorage.removeItem("csrfToken");
+        sessionStorage.removeItem("accountId");
         window.location.href = "/login.html";
     }
 }
@@ -57,12 +59,14 @@ async function deleteAccount() {
     if (!confirm("Delete your account and all of its reviews?")) return;
     const response = await fetch("/api/delete-account", {
         method: "POST",
-        headers: apiHeaders()
+        headers: apiHeaders(),
+        body: accountRequestBody()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to delete account");
     sessionStorage.removeItem("loggedIn");
     sessionStorage.removeItem("csrfToken");
+    sessionStorage.removeItem("accountId");
     window.location.href = "/login.html";
 }
 
@@ -73,7 +77,8 @@ async function deleteAccount() {
 async function getMyReviews() {
     const response = await fetch("/api/my-reviews", {
         method: "POST",
-        headers: apiHeaders()
+        headers: apiHeaders(),
+        body: accountRequestBody()
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Unable to get reviews");
@@ -105,7 +110,7 @@ async function deleteReview(menuItem, menuDate) {
     const response = await fetch("/api/delete-review", {
         method: "POST",
         headers: apiHeaders(),
-        body: new URLSearchParams({
+        body: accountRequestBody({
             menuItem,
             menuDate
         })

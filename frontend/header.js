@@ -17,6 +17,12 @@ function apiHeaders() {
     };
 }
 
+function accountRequestBody(fields = {}) {
+    const body = new URLSearchParams(fields);
+    body.set("id", sessionStorage.getItem("accountId") || "");
+    return body;
+}
+
 if (!isMenuPage) {
     const menu = document.createElement("a");
     menu.textContent = "Menu";
@@ -26,83 +32,38 @@ if (!isMenuPage) {
 
 /**
  * Get email and staff status from the authenticated session
- * @returns {Promise<{email: string, isStaff: boolean}>} the email of the account, and if they are
- * allowed access to staff-only menus
+ * @returns {Promise<{email: string, isStaff: boolean}|null|undefined>} account details, null for
+ * invalid credentials, or undefined when the request fails
  */
 async function displayEmail() {
     try {
         const response = await fetch("/api/account-information", {
             method: "POST",
-            headers: apiHeaders()
+            headers: apiHeaders(),
+            body: accountRequestBody()
         });
         const data = await response.json();
 
         if (!response.ok) {
             console.error("Error with api request: " + response.statusText);
-            if (response.status === 401 || response.status === 403) {
+            if (response.status === 400 || response.status === 401 || response.status === 403) {
                 sessionStorage.removeItem("loggedIn");
                 sessionStorage.removeItem("csrfToken");
+                sessionStorage.removeItem("accountId");
                 return null;
             }
-            return {email: "", isStaff: false};
+            return undefined;
         } else {
             return {email: data.email, isStaff: data.isStaff};
         }
     } catch (error) {
         console.error("Cannot request account information: " + error.message);
+        return undefined;
     }
-    return null;
 }
 
 // if logged in, display account settings. if not logged in, provide options to log in or sign up
-if (sessionStorage.getItem("loggedIn")) {
-    let accountName = document.createElement("p");
-    displayEmail().then((accountInfo) => {
-        if (!accountInfo) {
-            location.reload();
-            return;
-        }
-        accountName.textContent = "Account: " + accountInfo.email;
-
-        if (accountInfo.isStaff) {
-            let editItems = document.createElement("button");
-            editItems.textContent = "Add Items";
-            editItems.onclick = () => {
-                location.href = "/menu_item_editor.html"
-            }
-            let editMenus = document.createElement("button");
-            editMenus.textContent = "Add Items to Menus";
-            editMenus.onclick = () => {
-                location.href = "/menu_editor.html"
-            }
-
-            header.insertBefore(editItems, accountSettings);
-            header.insertBefore(editMenus, accountSettings);
-        }
-    });
-
-    let accountSettings = document.createElement("button");
-    accountSettings.textContent = "Account Settings";
-    accountSettings.onclick = () => {
-        location.href = "/account_settings.html"
-    }
-
-    let logout = document.createElement("button");
-    logout.textContent = "Log Out";
-    logout.onclick = async () => {
-        try {
-            await fetch("/api/logout", {method: "POST", headers: apiHeaders()});
-        } finally {
-            sessionStorage.removeItem("loggedIn");
-            sessionStorage.removeItem("csrfToken");
-            location.reload();
-        }
-    }
-
-    header.appendChild(accountName);
-    header.appendChild(accountSettings);
-    header.appendChild(logout);
-} else {
+function displayLoginLinks() {
     const login = document.createElement("a");
     login.textContent = "Log In";
     login.href = "/login.html";
@@ -112,4 +73,61 @@ if (sessionStorage.getItem("loggedIn")) {
 
     header.appendChild(login);
     header.appendChild(signup);
+}
+
+async function displayAuthenticatedHeader() {
+    const accountInfo = await displayEmail();
+    if (accountInfo === null) {
+        displayLoginLinks();
+        return;
+    }
+
+    const accountName = document.createElement("p");
+    accountName.textContent = accountInfo
+        ? "Account: " + accountInfo.email
+        : "Account information unavailable";
+
+    const accountSettings = document.createElement("button");
+    accountSettings.textContent = "Account Settings";
+    accountSettings.onclick = () => {
+        location.href = "/account_settings.html";
+    };
+
+    const logout = document.createElement("button");
+    logout.textContent = "Log Out";
+    logout.onclick = async () => {
+        try {
+            await fetch("/api/logout", {method: "POST", headers: apiHeaders()});
+        } finally {
+            sessionStorage.removeItem("loggedIn");
+            sessionStorage.removeItem("csrfToken");
+            sessionStorage.removeItem("accountId");
+            location.reload();
+        }
+    };
+
+    header.appendChild(accountName);
+    if (accountInfo && accountInfo.isStaff) {
+        const editItems = document.createElement("button");
+        editItems.textContent = "Add Items";
+        editItems.onclick = () => {
+            location.href = "/menu_item_editor.html";
+        };
+        const editMenus = document.createElement("button");
+        editMenus.textContent = "Add Items to Menus";
+        editMenus.onclick = () => {
+            location.href = "/menu_editor.html";
+        };
+        header.appendChild(editItems);
+        header.appendChild(editMenus);
+    }
+
+    header.appendChild(accountSettings);
+    header.appendChild(logout);
+}
+
+if (sessionStorage.getItem("loggedIn")) {
+    displayAuthenticatedHeader();
+} else {
+    displayLoginLinks();
 }

@@ -28,6 +28,7 @@ form.addEventListener("submit", async (event) => {
         }
 
         sessionStorage.setItem("loggedIn", "true");
+        sessionStorage.setItem("accountId", data.accountId);
         sessionStorage.setItem("csrfToken", data.csrfToken);
         status.textContent = "Login successful.";
         window.location.href = "/";
