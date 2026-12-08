@@ -52,6 +52,24 @@ public class StaffPageTests {
     }
 
     /**
+     * Fetch all menus regardless of date
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void authenticatedFetchAllMenus() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/all-menus");
+
+        try {
+            ReviewApp.handleGetMenusFromAllDates(exchange);
+
+            assertEquals(200, exchange.getResponseCode(), exchange.responseBody());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
      * Fetch every menu date and item associated with it
      */
     @Test
@@ -61,6 +79,64 @@ public class StaffPageTests {
         ReviewApp.handleGetMenusFromAllDates(exchange);
 
         assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Add a menu item when authenticated
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void AddValidMenuItem() throws IOException, SQLException {
+        String testName = StaffHttpExchange.generateTestEmail();
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "itemName=" + testName + "&itemDescription=test&calories=34", "/api/staff/add-menu-item");
+
+        try {
+            ReviewApp.handleAddMenuItem(exchange);
+
+            assertEquals(200, exchange.getResponseCode());
+            //TODO now delete me
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Fail to add a menu item when a bad body is given
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void AddValidMenuItemBadBody() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("itemName=0&itemDescription=0" +
+                "&menuItemId=a&calories=-1",
+                "/api/staff/add-menu-item");
+        try {
+            ReviewApp.handleAddMenuItem(exchange);
+
+            assertEquals(400, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Fail to add a menu item when no JSON body is given
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void AddValidMenuItemNoBody() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/add-menu-item");
+
+        try {
+            ReviewApp.handleAddMenuItem(exchange);
+
+            assertEquals(400, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
     }
 
     /**
@@ -144,6 +220,12 @@ public class StaffPageTests {
             TestHttpExchange.removeTestAccount(testEmail);
         }
 
+        /**
+         * Creates the staff credentials of a mock account
+         * @return staff credentials to use in the test
+         * @throws IOException if the response codes cannot be sent
+         * @throws SQLException if the test cannot connect to the database
+         */
         private static StaffCredentials createStaffCredentials() throws IOException, SQLException {
             String email = TestHttpExchange.generateTestEmail();
             boolean accountCreated = false;
@@ -204,6 +286,9 @@ public class StaffPageTests {
         }
     }
 
+    /**
+     * Holds the credentials of a staff member
+     */
     private static class StaffCredentials {
         private final String email;
         private final int accountId;
