@@ -10,11 +10,13 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit tests for the endpoints /api/staff/all-menu-items and /api/staff/all-menus
@@ -96,7 +98,20 @@ public class StaffPageTests {
             ReviewApp.handleAddMenuItem(exchange);
 
             assertEquals(200, exchange.getResponseCode());
-            //TODO now delete me
+
+            Connection conn = ReviewApp.connect();
+            String sql = "SELECT menuItemId FROM menuItem WHERE itemName = ?";
+            PreparedStatement ps = conn.prepareStatement(sql);
+            ps.setString(1, testName);
+            ResultSet rs = ps.executeQuery();
+            assertTrue(rs.next());
+            int menuItemId = rs.getInt(1);
+
+            // Clean up the test menu item
+            sql = "DELETE FROM menuItem WHERE menuItemId = ?";
+            ps = conn.prepareStatement(sql);
+            ps.setInt(1, menuItemId);
+            ps.executeUpdate();
         } finally {
             exchange.removeTestAccount();
         }
