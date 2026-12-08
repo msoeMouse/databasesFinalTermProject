@@ -21,8 +21,11 @@ import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -80,6 +83,31 @@ public class ReviewApp {
         private AuthenticatedAccountRequest(int accountId, Map<String, String> form) {
             this.accountId = accountId;
             this.form = form;
+        }
+    }
+
+    private static final class AllergenRecord {
+        private final int id;
+        private final String name;
+
+        private AllergenRecord(int id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+    }
+
+    private static final class MenuItemRecord {
+        private final int id;
+        private final String name;
+        private final String description;
+        private final int calories;
+        private final List<AllergenRecord> allergens = new ArrayList<>();
+
+        private MenuItemRecord(int id, String name, String description, int calories) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.calories = calories;
         }
     }
 
@@ -949,28 +977,49 @@ public class ReviewApp {
      * @return A list of menu items objects
      * @throws SQLException if the connection is faulty
      */
-    private static List<Object[]> getAllMenuItems(Connection conn) throws SQLException {
-        List<Object[]> rows = new ArrayList<>();
+    private static List<MenuItemRecord> getAllMenuItems(Connection conn) throws SQLException {
+        Map<Integer, MenuItemRecord> items = new LinkedHashMap<>();
         String sql =
-                "SELECT i.menuItemId, i.itemName, i.itemDescription, i.calories, a.allergenType " +
+                "SELECT i.menuItemId, i.itemName, i.itemDescription, i.calories, " +
+                        "a.allergenId, a.allergenType " +
                         "FROM menuitem i " +
                         "LEFT JOIN menuitemallergen mia ON i.menuItemId = mia.menuItemId " +
                         "LEFT JOIN allergen a ON a.allergenId = mia.allergenId " +
-                        "ORDER BY itemName";
+                        "ORDER BY i.itemName, a.allergenType";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    rows.add(new Object[] {
-                            rs.getInt("menuItemId"),
-                            rs.getString("itemName"),
-                            rs.getString("itemDescription"),
-                            rs.getInt("calories"),
-                            //TODO get allergens, list them seperately
-                    });
+                    int itemId = rs.getInt("menuItemId");
+                    MenuItemRecord item = items.get(itemId);
+                    if (item == null) {
+                        item = new MenuItemRecord(
+                                itemId,
+                                rs.getString("itemName"),
+                                rs.getString("itemDescription"),
+                                rs.getInt("calories"));
+                        items.put(itemId, item);
+                    }
+                    int allergenId = rs.getInt("allergenId");
+                    if (!rs.wasNull()) {
+                        item.allergens.add(new AllergenRecord(
+                                allergenId, rs.getString("allergenType")));
+                    }
                 }
             }
         }
-        return rows;
+        return new ArrayList<>(items.values());
+    }
+
+    private static List<AllergenRecord> getAllergenRecords(Connection conn) throws SQLException {
+        List<AllergenRecord> allergens = new ArrayList<>();
+        String sql = "SELECT allergenId, allergenType FROM allergen ORDER BY allergenType";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                allergens.add(new AllergenRecord(rs.getInt("allergenId"), rs.getString("allergenType")));
+            }
+        }
+        return allergens;
     }
 
     /**
@@ -988,14 +1037,31 @@ public class ReviewApp {
         }
         try (Connection conn = connect()) {
             StringBuilder json = new StringBuilder("{\"data\":[");
-            List<Object[]> menuItems = getAllMenuItems(conn);
+            List<MenuItemRecord> menuItems = getAllMenuItems(conn);
             for (int i = 0; i < menuItems.size(); i++) {
                 if (i > 0) json.append(',');
-                Object[] m = menuItems.get(i);
-                json.append("{\"menuItem\":").append(m[0])
-                        .append(",\"itemName\":").append(jsonString(m[1]))
-                        .append(",\"itemDescription\":").append(jsonString(m[2]))
-                        .append(",\"calories\":").append(m[3])
+                MenuItemRecord item = menuItems.get(i);
+                json.append("{\"menuItem\":").append(item.id)
+                        .append(",\"itemName\":").append(jsonString(item.name))
+                        .append(",\"itemDescription\":").append(jsonString(item.description))
+                        .append(",\"calories\":").append(item.calories)
+                        .append(",\"allergens\":[");
+                for (int j = 0; j < item.allergens.size(); j++) {
+                    if (j > 0) json.append(',');
+                    AllergenRecord allergen = item.allergens.get(j);
+                    json.append("{\"id\":").append(allergen.id)
+                            .append(",\"name\":").append(jsonString(allergen.name))
+                            .append('}');
+                }
+                json.append("]}");
+            }
+            json.append("],\"allergens\":[");
+            List<AllergenRecord> allergens = getAllergenRecords(conn);
+            for (int i = 0; i < allergens.size(); i++) {
+                if (i > 0) json.append(',');
+                AllergenRecord allergen = allergens.get(i);
+                json.append("{\"id\":").append(allergen.id)
+                        .append(",\"name\":").append(jsonString(allergen.name))
                         .append('}');
             }
             json.append("]}");
@@ -1088,8 +1154,10 @@ public class ReviewApp {
         String itemDescription = form.get("itemDescription");
         String menuItemIdValue = form.get("menuItemId");
         String caloriesValue = form.get("calories");
+        String allergenIdsValue = form.get("allergens");
         int calories;
         int menuItemId = 0;
+        Set<Integer> allergenIds = new LinkedHashSet<>();
         if (isBlank(itemName) || itemName.length() > 60
                 || (itemDescription != null && itemDescription.length() > 200)) {
             sendJson(exchange, 400, "{\"error\":\"Valid menu item details are required\"}");
@@ -1100,6 +1168,15 @@ public class ReviewApp {
             if (!isBlank(menuItemIdValue)) {
                 menuItemId = Integer.parseInt(menuItemIdValue);
             }
+            if (!isBlank(allergenIdsValue)) {
+                for (String allergenIdValue : allergenIdsValue.split(",")) {
+                    int allergenId = Integer.parseInt(allergenIdValue);
+                    if (allergenId <= 0) {
+                        throw new NumberFormatException();
+                    }
+                    allergenIds.add(allergenId);
+                }
+            }
             if (calories < 0 || (!isBlank(menuItemIdValue) && menuItemId <= 0)) {
                 sendJson(exchange, 400, "{\"error\":\"Valid menu item details are required\"}");
                 return;
@@ -1109,21 +1186,59 @@ public class ReviewApp {
             return;
         }
         try (Connection conn = connect()) {
-            String sql = "INSERT INTO menuItem (itemName, itemDescription, calories) VALUES (?, ?, ?)";
-            if (!isBlank(menuItemIdValue)) {
-                sql = "UPDATE menuItem SET itemName = ?, itemDescription = ?, calories = ? WHERE menuItemId = ?";
-            }
-
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, itemName);
-                ps.setString(2, itemDescription);
-                ps.setInt(3, calories);
+            conn.setAutoCommit(false);
+            try {
                 if (!isBlank(menuItemIdValue)) {
-                    ps.setInt(4, menuItemId);
+                    String sql = "UPDATE menuItem SET itemName = ?, itemDescription = ?, calories = ? " +
+                            "WHERE menuItemId = ?";
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                        ps.setString(1, itemName);
+                        ps.setString(2, itemDescription);
+                        ps.setInt(3, calories);
+                        ps.setInt(4, menuItemId);
+                        if (ps.executeUpdate() == 0) {
+                            conn.rollback();
+                            sendJson(exchange, 404, "{\"error\":\"Menu item not found\"}");
+                            return;
+                        }
+                    }
+                } else {
+                    String sql = "INSERT INTO menuItem (itemName, itemDescription, calories) VALUES (?, ?, ?)";
+                    try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setString(1, itemName);
+                        ps.setString(2, itemDescription);
+                        ps.setInt(3, calories);
+                        ps.executeUpdate();
+                        try (ResultSet generatedKeys = ps.getGeneratedKeys()) {
+                            if (!generatedKeys.next()) {
+                                throw new SQLException("Menu item insert did not return an ID");
+                            }
+                            menuItemId = generatedKeys.getInt(1);
+                        }
+                    }
                 }
-                ps.execute();
-            }
 
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "DELETE FROM menuItemAllergen WHERE menuItemId = ?")) {
+                    ps.setInt(1, menuItemId);
+                    ps.executeUpdate();
+                }
+                if (!allergenIds.isEmpty()) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "INSERT INTO menuItemAllergen (menuItemId, allergenId) VALUES (?, ?)")) {
+                        for (int allergenId : allergenIds) {
+                            ps.setInt(1, menuItemId);
+                            ps.setInt(2, allergenId);
+                            ps.addBatch();
+                        }
+                        ps.executeBatch();
+                    }
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
             sendJson(exchange, 200, "{\"message\":\"Added/edited menu item\"}");
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
@@ -1215,6 +1330,7 @@ public class ReviewApp {
             // Transaction to delete from cafeteriaMenuListing AND any reviews of that item
             String removeReviews = "DELETE FROM review WHERE menuItem = ?";
             String removeMenuListings = "DELETE FROM cafeteriaMenuListing WHERE menuItemId = ?";
+            String removeAllergens = "DELETE FROM menuItemAllergen WHERE menuItemId = ?";
             String removeMenuItem = "DELETE FROM menuItem WHERE menuItemId = ?";
             try (PreparedStatement reviewPs = conn.prepareStatement(removeReviews)) {
                 conn.setAutoCommit(false);
@@ -1225,6 +1341,11 @@ public class ReviewApp {
                 PreparedStatement listingPs = conn.prepareStatement(removeMenuListings);
                 listingPs.setInt(1, menuItemId);
                 listingPs.executeUpdate(); //delete associated menu listings due to foreign keys
+
+                try (PreparedStatement allergenPs = conn.prepareStatement(removeAllergens)) {
+                    allergenPs.setInt(1, menuItemId);
+                    allergenPs.executeUpdate();
+                }
 
                 PreparedStatement itemPs = conn.prepareStatement(removeMenuItem);
                 itemPs.setInt(1, menuItemId);
