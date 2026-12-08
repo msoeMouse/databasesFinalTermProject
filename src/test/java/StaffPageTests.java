@@ -3,12 +3,16 @@
  * Author: Jack Brickl
  */
 
-
-
 import backend.ReviewApp;
+import com.sun.net.httpserver.Headers;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -18,7 +22,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class StaffPageTests {
 
     /**
-     * Fetch every menu item in the database
+     * Fetch all menu items regardless of date
+     * @throws IOException if the handler fails
+     */
+    @Test
+    void authenticatedFetchAllMenuItems() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/all-menu-items");
+
+        try {
+            ReviewApp.handleGetAllMenuItems(exchange);
+
+            assertEquals(200, exchange.getResponseCode(), exchange.responseBody());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Fail to fetch menu items when not authenticated
+     * @throws IOException if the handler fails
      */
     @Test
     void unauthenticatedCannotFetchAllItems() throws IOException {
@@ -39,5 +61,160 @@ public class StaffPageTests {
         ReviewApp.handleGetMenusFromAllDates(exchange);
 
         assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail to add menu items when not authenticated
+     * @throws IOException if the handler fails
+     */
+    @Test
+    void unauthenticatedAddMenuItem() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/staff/add-menu-item");
+
+        ReviewApp.handleAddMenuItem(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail to add menu when not authenticated
+     * @throws IOException if the handler fails
+     */
+    @Test
+    void unauthenticatedAddMenu() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/staff/add-menu");
+
+        ReviewApp.handleAddMenuListing(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail to delete menu items when not authenticated
+     * @throws IOException if the handler fails
+     */
+    @Test
+    void unauthenticatedDeleteMenuItem() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/staff/delete-menu-item");
+
+        ReviewApp.handleDeleteMenuItem(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail to add menu when not authenticated
+     * @throws IOException if the handler fails
+     */
+    @Test
+    void unauthenticatedDeleteMenu() throws IOException {
+        TestHttpExchange exchange = new TestHttpExchange("", "/api/staff/delete-menu-on-date");
+
+        ReviewApp.handleDeleteMenuListing(exchange);
+
+        assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Variant of TestHttpExchange with the correct request headers to authenticate
+     * it as a staff member
+     */
+    private static class StaffHttpExchange extends TestHttpExchange {
+        private final Headers staffRequestHeaders = new Headers();
+        private final String testEmail;
+
+        public StaffHttpExchange(String requestBody, String uri) throws IOException, SQLException {
+            this(requestBody, uri, createStaffCredentials());
+        }
+
+        private StaffHttpExchange(
+                String requestBody, String uri, StaffCredentials credentials) {
+            super(withAccountId(requestBody, credentials.accountId), uri);
+            this.testEmail = credentials.email;
+            staffRequestHeaders.add("Cookie", credentials.cookie);
+            staffRequestHeaders.add("X-CSRF-Token", credentials.csrfToken);
+        }
+
+        @Override
+        public Headers getRequestHeaders() {
+            return staffRequestHeaders;
+        }
+
+        private void removeTestAccount() throws SQLException {
+            TestHttpExchange.removeTestAccount(testEmail);
+        }
+
+        private static StaffCredentials createStaffCredentials() throws IOException, SQLException {
+            String email = TestHttpExchange.generateTestEmail();
+            boolean accountCreated = false;
+            try {
+                TestHttpExchange signup = new TestHttpExchange(
+                        "email=" + email + "&password=test123", "/api/signup");
+                ReviewApp.handleSignup(signup);
+                if (signup.getResponseCode() != 201) {
+                    throw new IOException("Unable to create staff test account: "
+                            + signup.responseBody());
+                }
+                accountCreated = true;
+
+                try (Connection conn = ReviewApp.connect();
+                     PreparedStatement ps = conn.prepareStatement(
+                             "UPDATE Account SET isStaff = TRUE WHERE email = ?")) {
+                    ps.setString(1, email);
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Unable to grant staff access to test account");
+                    }
+                }
+
+                TestHttpExchange login = new TestHttpExchange(
+                        "email=" + email + "&password=test123", "/api/login");
+                ReviewApp.handleLogin(login);
+                if (login.getResponseCode() != 200) {
+                    throw new IOException("Unable to log in staff test account: "
+                            + login.responseBody());
+                }
+
+                Matcher accountIdMatcher = Pattern.compile("\"accountId\":(\\d+)")
+                        .matcher(login.responseBody());
+                Matcher csrfMatcher = Pattern.compile("\"csrfToken\":\"([^\"]+)\"")
+                        .matcher(login.responseBody());
+                String setCookie = login.getResponseHeaders().getFirst("Set-Cookie");
+                if (!accountIdMatcher.find() || !csrfMatcher.find() || setCookie == null) {
+                    throw new IOException("Staff test login did not return session credentials");
+                }
+                int accountId = Integer.parseInt(accountIdMatcher.group(1));
+                String cookie = setCookie.split(";", 2)[0];
+                String csrfToken = csrfMatcher.group(1);
+                return new StaffCredentials(email, accountId, cookie, csrfToken);
+            } catch (IOException | SQLException | RuntimeException e) {
+                if (accountCreated) {
+                    try {
+                        TestHttpExchange.removeTestAccount(email);
+                    } catch (SQLException cleanupError) {
+                        e.addSuppressed(cleanupError);
+                    }
+                }
+                throw e;
+            }
+        }
+
+        private static String withAccountId(String requestBody, int accountId) {
+            String body = requestBody == null ? "" : requestBody;
+            return body + (body.isEmpty() ? "" : "&") + "id=" + accountId;
+        }
+    }
+
+    private static class StaffCredentials {
+        private final String email;
+        private final int accountId;
+        private final String cookie;
+        private final String csrfToken;
+
+        private StaffCredentials(String email, int accountId, String cookie, String csrfToken) {
+            this.email = email;
+            this.accountId = accountId;
+            this.cookie = cookie;
+            this.csrfToken = csrfToken;
+        }
     }
 }
