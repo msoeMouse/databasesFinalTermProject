@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Unit tests for the endpoints /api/staff/all-menu-items and /api/staff/all-menus
+ * Unit tests for all endpoints beginning with /api/staff/
  */
 public class StaffPageTests {
 
@@ -99,19 +99,20 @@ public class StaffPageTests {
 
             assertEquals(200, exchange.getResponseCode());
 
-            Connection conn = ReviewApp.connect();
-            String sql = "SELECT menuItemId FROM menuItem WHERE itemName = ?";
-            PreparedStatement ps = conn.prepareStatement(sql);
-            ps.setString(1, testName);
-            ResultSet rs = ps.executeQuery();
-            assertTrue(rs.next());
-            int menuItemId = rs.getInt(1);
+            try (Connection conn = ReviewApp.connect()) {
+                String sql = "SELECT menuItemId FROM menuItem WHERE itemName = ?";
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ps.setString(1, testName);
+                ResultSet rs = ps.executeQuery();
+                assertTrue(rs.next());
+                int menuItemId = rs.getInt(1);
 
-            // Clean up the test menu item
-            sql = "DELETE FROM menuItem WHERE menuItemId = ?";
-            ps = conn.prepareStatement(sql);
-            ps.setInt(1, menuItemId);
-            ps.executeUpdate();
+                // Clean up the test menu item
+                sql = "DELETE FROM menuItem WHERE menuItemId = ?";
+                ps = conn.prepareStatement(sql);
+                ps.setInt(1, menuItemId);
+                ps.executeUpdate();
+            }
         } finally {
             exchange.removeTestAccount();
         }
@@ -321,7 +322,7 @@ public class StaffPageTests {
      */
     @Test
     void authenticatedDeleteMenuItemSucceeds() throws IOException, SQLException {
-        int menuItemId = -1;
+        int menuItemId;
         try (Connection conn = ReviewApp.connect();
              PreparedStatement insert = conn.prepareStatement(
                      "INSERT INTO menuItem (itemName, itemDescription, calories) "
@@ -354,7 +355,7 @@ public class StaffPageTests {
      */
     @Test
     void authenticatedDeleteMenuSucceeds() throws IOException, SQLException {
-        int menuItemId = -1;
+        int menuItemId;
         try (Connection conn = ReviewApp.connect();
              PreparedStatement insertItem = conn.prepareStatement(
                      "INSERT INTO menuItem (itemName, itemDescription, calories) "
