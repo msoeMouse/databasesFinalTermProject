@@ -11,6 +11,7 @@ import com.sun.net.httpserver.HttpPrincipal;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -23,6 +24,8 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Helper method that creates a mock HTTPExchange.
@@ -40,6 +43,11 @@ public class TestHttpExchange extends HttpExchange {
         return "test" + UUID.randomUUID().toString().replace("-", "") + "@test.com";
     }
 
+    /**
+     * Removes a test account from the database, including any reviews associated with it
+     * @param testEmail email of the account to remove
+     * @throws SQLException if the database cannot be accessed
+     */
     public static void removeTestAccount(String testEmail) throws SQLException {
         try (Connection conn = ReviewApp.connect()) {
              String sql_get = "SELECT accountId FROM account WHERE email = ?";
@@ -47,12 +55,74 @@ public class TestHttpExchange extends HttpExchange {
              psGet.setString(1, testEmail);
 
              ResultSet rs = psGet.executeQuery();
-             rs.next();
+             if (rs.next()) {
+                 int accountId = rs.getInt(1);
+                 try (PreparedStatement psReviews =
+                              conn.prepareStatement("DELETE FROM review WHERE accountId = ?")) {
+                     psReviews.setInt(1, accountId);
+                     psReviews.executeUpdate();
+                 }
+                 try (PreparedStatement psDelete =
+                              conn.prepareStatement("DELETE FROM account WHERE accountId = ?")) {
+                     psDelete.setInt(1, accountId);
+                     psDelete.executeUpdate();
+                 }
+             }
+        }
+    }
 
-             String sqlRemove = "DELETE FROM account WHERE accountId = ?";
-             PreparedStatement psDelete = conn.prepareStatement(sqlRemove);
-             psDelete.setInt(1, rs.getInt(1));
-             psDelete.executeUpdate();
+    /**
+     * Creates a set of credentials for a test account
+     * @return the credentials for the test account
+     * @throws IOException if the account cannot be created or logged in
+     * @throws SQLException if the database cannot be accessed
+     */
+    public static AccountCredentials createAccountCredentials() throws IOException, SQLException {
+        String email = generateTestEmail();
+        TestHttpExchange signup = new TestHttpExchange(
+                "email=" + email + "&password=test123", "/api/signup");
+        ReviewApp.handleSignup(signup);
+        if (signup.getResponseCode() != 201) {
+            throw new IOException("Unable to create test account: " + signup.responseBody());
+        }
+
+        TestHttpExchange login = new TestHttpExchange(
+                "email=" + email + "&password=test123", "/api/login");
+        ReviewApp.handleLogin(login);
+        if (login.getResponseCode() != 200) {
+            throw new IOException("Unable to log in test account: " + login.responseBody());
+        }
+
+        Matcher accountIdMatcher =
+                Pattern.compile("\"accountId\":(\\d+)").matcher(login.responseBody());
+        Matcher csrfMatcher =
+                Pattern.compile("\"csrfToken\":\"([^\"]+)\"").matcher(login.responseBody());
+        if (!accountIdMatcher.find() || !csrfMatcher.find()) {
+            throw new IOException("Login did not return session credentials");
+        }
+
+        String cookie = login.getResponseHeaders().getFirst("Set-Cookie").split(";", 2)[0];
+        return new AccountCredentials(
+                email,
+                Integer.parseInt(accountIdMatcher.group(1)),
+                cookie,
+                csrfMatcher.group(1));
+    }
+
+    /**
+     * Represents the credentials for a test account
+     */
+    public static final class AccountCredentials {
+        public final String email;
+        public final int accountId;
+        public final String cookie;
+        public final String csrfToken;
+
+        private AccountCredentials(String email, int accountId, String cookie, String csrfToken) {
+            this.email = email;
+            this.accountId = accountId;
+            this.cookie = cookie;
+            this.csrfToken = csrfToken;
         }
     }
 
@@ -155,6 +225,10 @@ public class TestHttpExchange extends HttpExchange {
         return null;
     }
 
+    /**
+     * Returns the response body as a string
+     * @return the response body as a string
+     */
     public String responseBody() {
         return responseBody.toString();
     }

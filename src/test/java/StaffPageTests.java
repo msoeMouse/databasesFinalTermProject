@@ -173,7 +173,7 @@ public class StaffPageTests {
      * @throws SQLException if the SQL database fails
      */
     @Test
-    void authenticatedAddMenu() throws IOException, SQLException {
+    void authenticatedAddMenuItem() throws IOException, SQLException {
         StaffHttpExchange exchange = new StaffHttpExchange(
                 "itemName=TestAddingMenu&itemDescription=b&calories=2", "/api/staff/add-menu-item");
 
@@ -231,6 +231,27 @@ public class StaffPageTests {
         assertEquals(401, exchange.getResponseCode());
     }
 
+    @Test
+    void authenticatedAddMenuListing() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "menuItemId=1&menuDate=2026-12-31&mealPeriodName=Lunch",
+                "/api/staff/add-menu");
+        try {
+            ReviewApp.handleAddMenuListing(exchange);
+            assertTrue(exchange.getResponseCode() == 200
+                    || exchange.getResponseCode() == 409);
+        } finally {
+            exchange.removeTestAccount();
+            try (Connection conn = ReviewApp.connect();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "DELETE FROM cafeteriaMenuListing "
+                                 + "WHERE menuItemId = 1 AND menuDate = ?")) {
+                ps.setDate(1, java.sql.Date.valueOf("2026-12-31"));
+                ps.executeUpdate();
+            }
+        }
+    }
+
     /**
      * Fail this request when no request body is given
      * @throws IOException if the handler fails
@@ -273,6 +294,153 @@ public class StaffPageTests {
         ReviewApp.handleDeleteMenuListing(exchange);
 
         assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail to add menu when given bad request body
+     * @throws IOException if the handler fails
+     * @throws SQLException if the database cannot be accessed
+     */
+    @Test
+    void addMenuRejectsInvalidInput() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "menuItemId=0&menuDate=not-a-date&mealPeriodName=Lunch",
+                "/api/staff/add-menu");
+        try {
+            ReviewApp.handleAddMenuListing(exchange);
+            assertEquals(400, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Succeeds in deleting a menu item when authenticated
+     * @throws IOException if the handler fails
+     * @throws SQLException if the database cannot be accessed
+     */
+    @Test
+    void authenticatedDeleteMenuItemSucceeds() throws IOException, SQLException {
+        int menuItemId = -1;
+        try (Connection conn = ReviewApp.connect();
+             PreparedStatement insert = conn.prepareStatement(
+                     "INSERT INTO menuItem (itemName, itemDescription, calories) "
+                             + "VALUES (?, ?, ?)",
+                     java.sql.Statement.RETURN_GENERATED_KEYS)) {
+            insert.setString(1, "TestDeleteItem-" + java.util.UUID.randomUUID());
+            insert.setString(2, "Temporary test item");
+            insert.setInt(3, 1);
+            insert.executeUpdate();
+            try (ResultSet keys = insert.getGeneratedKeys()) {
+                assertTrue(keys.next());
+                menuItemId = keys.getInt(1);
+            }
+        }
+
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "menuItem=" + menuItemId, "/api/staff/delete-menu-item");
+        try {
+            ReviewApp.handleDeleteMenuItem(exchange);
+            assertEquals(200, exchange.getResponseCode(), exchange.responseBody());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Succeeds in deleting a menu listing when authenticated
+     * @throws IOException if the handler fails
+     * @throws SQLException if the database cannot be accessed
+     */
+    @Test
+    void authenticatedDeleteMenuSucceeds() throws IOException, SQLException {
+        int menuItemId = -1;
+        try (Connection conn = ReviewApp.connect();
+             PreparedStatement insertItem = conn.prepareStatement(
+                     "INSERT INTO menuItem (itemName, itemDescription, calories) "
+                             + "VALUES (?, ?, ?)",
+                     java.sql.Statement.RETURN_GENERATED_KEYS)) {
+            insertItem.setString(1, "TestDeleteMenu-" + java.util.UUID.randomUUID());
+            insertItem.setString(2, "Temporary test item");
+            insertItem.setInt(3, 1);
+            insertItem.executeUpdate();
+            try (ResultSet keys = insertItem.getGeneratedKeys()) {
+                assertTrue(keys.next());
+                menuItemId = keys.getInt(1);
+            }
+        }
+
+        try (Connection conn = ReviewApp.connect();
+             PreparedStatement insertListing = conn.prepareStatement(
+                     "INSERT INTO cafeteriaMenuListing "
+                             + "(menuItemId, menuDate, mealPeriodName) VALUES (?, ?, ?)")) {
+            insertListing.setInt(1, menuItemId);
+            insertListing.setDate(2, java.sql.Date.valueOf("2026-12-30"));
+            insertListing.setString(3, "Lunch");
+            insertListing.executeUpdate();
+        }
+
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "menuItem=" + menuItemId + "&menuDate=2026-12-30",
+                "/api/staff/delete-menu-on-date");
+        try {
+            ReviewApp.handleDeleteMenuListing(exchange);
+            assertEquals(200, exchange.getResponseCode(), exchange.responseBody());
+        } finally {
+            exchange.removeTestAccount();
+            try (Connection conn = ReviewApp.connect();
+                 PreparedStatement deleteItem =
+                         conn.prepareStatement("DELETE FROM menuItem WHERE menuItemId = ?")) {
+                deleteItem.setInt(1, menuItemId);
+                deleteItem.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Fail to delete menu items when not authenticated
+     * @throws IOException if the handler fails
+     * @throws SQLException if the database cannot be accessed
+     */
+    @Test
+    void deleteOperationsRejectInvalidInput() throws IOException, SQLException {
+        StaffHttpExchange itemExchange = new StaffHttpExchange(
+                "menuItem=0", "/api/staff/delete-menu-item");
+        StaffHttpExchange listingExchange = new StaffHttpExchange(
+                "menuItem=0&menuDate=not-a-date",
+                "/api/staff/delete-menu-on-date");
+        try {
+            ReviewApp.handleDeleteMenuItem(itemExchange);
+            ReviewApp.handleDeleteMenuListing(listingExchange);
+            assertEquals(400, itemExchange.getResponseCode());
+            assertEquals(400, listingExchange.getResponseCode());
+        } finally {
+            itemExchange.removeTestAccount();
+            listingExchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Fails to delete menu items when not authenticated
+     * @throws IOException if the handler fails
+     * @throws SQLException if the database cannot be accessed
+     */
+    @Test
+    void nonStaffCannotMutateMenuData() throws IOException, SQLException {
+        TestHttpExchange.AccountCredentials credentials =
+                TestHttpExchange.createAccountCredentials();
+        try {
+            TestHttpExchange addItem = new TestHttpExchange(
+                    "id=" + credentials.accountId
+                            + "&itemName=Forbidden&itemDescription=test&calories=1",
+                    "/api/staff/add-menu-item");
+            addItem.getRequestHeaders().add("Cookie", credentials.cookie);
+            addItem.getRequestHeaders().add("X-CSRF-Token", credentials.csrfToken);
+            ReviewApp.handleAddMenuItem(addItem);
+            assertEquals(403, addItem.getResponseCode());
+        } finally {
+            TestHttpExchange.removeTestAccount(credentials.email);
+        }
     }
 
     /**

@@ -707,7 +707,7 @@ public class ReviewApp {
      * @param exchange the HTTP request and response exchange
      * @throws IOException if the request or response cannot be read or written
      */
-    private static void handleSubmitItemReview(HttpExchange exchange) throws IOException {
+    public static void handleSubmitItemReview(HttpExchange exchange) throws IOException {
         if (!requirePost(exchange, "/api/submit-review")) {
             return;
         }

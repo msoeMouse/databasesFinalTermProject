@@ -63,23 +63,6 @@ public class LoginTests {
     }
 
     /**
-     * Fail login when DB_PASSWORD is not set
-     * @throws IOException if the handler method fails
-     */
-    /*
-    @Test
-    void loginHandlerWithoutValidation() throws IOException {
-        TestHttpExchange exchange = new TestHttpExchange("email=abc&password=test123",
-                "/api/login");
-
-        ReviewApp.handleLogin(exchange);
-
-        assertEquals(500, exchange.getResponseCode());
-        assertTrue(exchange.responseBody().contains("Unable to complete login"));
-    }
-     */
-
-    /**
      * Fail login when the account does not exist in the database
      * @throws IOException if the handler method fails
      */
