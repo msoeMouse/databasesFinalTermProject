@@ -21,7 +21,6 @@ import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -83,31 +82,6 @@ public class ReviewApp {
         private AuthenticatedAccountRequest(int accountId, Map<String, String> form) {
             this.accountId = accountId;
             this.form = form;
-        }
-    }
-
-    private static final class AllergenRecord {
-        private final int id;
-        private final String name;
-
-        private AllergenRecord(int id, String name) {
-            this.id = id;
-            this.name = name;
-        }
-    }
-
-    private static final class MenuItemRecord {
-        private final int id;
-        private final String name;
-        private final String description;
-        private final int calories;
-        private final List<AllergenRecord> allergens = new ArrayList<>();
-
-        private MenuItemRecord(int id, String name, String description, int calories) {
-            this.id = id;
-            this.name = name;
-            this.description = description;
-            this.calories = calories;
         }
     }
 
@@ -972,57 +946,6 @@ public class ReviewApp {
     }
 
     /**
-     * Get all menu items in the system - staff only
-     * @param conn Connection to the database
-     * @return A list of menu items objects
-     * @throws SQLException if the connection is faulty
-     */
-    private static List<MenuItemRecord> getAllMenuItems(Connection conn) throws SQLException {
-        Map<Integer, MenuItemRecord> items = new LinkedHashMap<>();
-        String sql =
-                "SELECT i.menuItemId, i.itemName, i.itemDescription, i.calories, " +
-                        "a.allergenId, a.allergenType " +
-                        "FROM menuitem i " +
-                        "LEFT JOIN menuitemallergen mia ON i.menuItemId = mia.menuItemId " +
-                        "LEFT JOIN allergen a ON a.allergenId = mia.allergenId " +
-                        "ORDER BY i.itemName, a.allergenType";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    int itemId = rs.getInt("menuItemId");
-                    MenuItemRecord item = items.get(itemId);
-                    if (item == null) {
-                        item = new MenuItemRecord(
-                                itemId,
-                                rs.getString("itemName"),
-                                rs.getString("itemDescription"),
-                                rs.getInt("calories"));
-                        items.put(itemId, item);
-                    }
-                    int allergenId = rs.getInt("allergenId");
-                    if (!rs.wasNull()) {
-                        item.allergens.add(new AllergenRecord(
-                                allergenId, rs.getString("allergenType")));
-                    }
-                }
-            }
-        }
-        return new ArrayList<>(items.values());
-    }
-
-    private static List<AllergenRecord> getAllergenRecords(Connection conn) throws SQLException {
-        List<AllergenRecord> allergens = new ArrayList<>();
-        String sql = "SELECT allergenId, allergenType FROM allergen ORDER BY allergenType";
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                allergens.add(new AllergenRecord(rs.getInt("allergenId"), rs.getString("allergenType")));
-            }
-        }
-        return allergens;
-    }
-
-    /**
      * Handles an api request to get all menu items
      * @param exchange the HTTP request and response exchange
      * @throws IOException if the request or response cannot be read or written
@@ -1037,32 +960,24 @@ public class ReviewApp {
         }
         try (Connection conn = connect()) {
             StringBuilder json = new StringBuilder("{\"data\":[");
-            List<MenuItemRecord> menuItems = getAllMenuItems(conn);
-            for (int i = 0; i < menuItems.size(); i++) {
-                if (i > 0) json.append(',');
-                MenuItemRecord item = menuItems.get(i);
-                json.append("{\"menuItem\":").append(item.id)
-                        .append(",\"itemName\":").append(jsonString(item.name))
-                        .append(",\"itemDescription\":").append(jsonString(item.description))
-                        .append(",\"calories\":").append(item.calories)
-                        .append(",\"allergens\":[");
-                for (int j = 0; j < item.allergens.size(); j++) {
-                    if (j > 0) json.append(',');
-                    AllergenRecord allergen = item.allergens.get(j);
-                    json.append("{\"id\":").append(allergen.id)
-                            .append(",\"name\":").append(jsonString(allergen.name))
+            String sql = "SELECT item.menuItemId, item.itemName, item.itemDescription, item.calories " +
+                    "FROM menuItem item " +
+                    "JOIN (SELECT MIN(menuItemId) AS menuItemId FROM menuItem GROUP BY itemName) uniqueItems " +
+                    "ON uniqueItems.menuItemId = item.menuItemId " +
+                    "ORDER BY item.itemName, item.menuItemId";
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                boolean first = true;
+                while (rs.next()) {
+                    if (!first) json.append(',');
+                    first = false;
+                    json.append("{\"menuItem\":").append(rs.getInt("menuItemId"))
+                            .append(",\"itemName\":").append(jsonString(rs.getString("itemName")))
+                            .append(",\"itemDescription\":")
+                            .append(jsonString(rs.getString("itemDescription")))
+                            .append(",\"calories\":").append(rs.getInt("calories"))
                             .append('}');
                 }
-                json.append("]}");
-            }
-            json.append("],\"allergens\":[");
-            List<AllergenRecord> allergens = getAllergenRecords(conn);
-            for (int i = 0; i < allergens.size(); i++) {
-                if (i > 0) json.append(',');
-                AllergenRecord allergen = allergens.get(i);
-                json.append("{\"id\":").append(allergen.id)
-                        .append(",\"name\":").append(jsonString(allergen.name))
-                        .append('}');
             }
             json.append("]}");
             sendJson(exchange, 200, json.toString());
@@ -1521,6 +1436,13 @@ public class ReviewApp {
         return session;
     }
 
+    /**
+     * When a request needs authorization, call this method to return an authentication
+     * to allow the method to continue
+     * @param exchange HTTPExchange to authenticate
+     * @return an authentication if the request is accepted, null if it is not
+     * @throws IOException if reading the form or requireAuthenticated fails
+     */
     private static AuthenticatedAccountRequest requireAuthenticatedAccountRequest(
             HttpExchange exchange) throws IOException {
         Session session = requireAuthenticated(exchange);
