@@ -25,6 +25,10 @@ public class MenuTests {
         assertTrue(exchange.responseBody().contains("Date must use YYYY-MM-DD format"));
     }
 
+    /**
+     * Get the menu listings from the database
+     * @throws IOException if the handler method fails
+     */
     @Test
     void successfulMenu() throws IOException {
         TestHttpExchange exchange = new TestHttpExchange("date=2026-11-17", "/api/menu");

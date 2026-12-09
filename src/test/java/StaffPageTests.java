@@ -167,6 +167,36 @@ public class StaffPageTests {
         assertEquals(401, exchange.getResponseCode());
     }
 
+    void authenticatedAddMenu() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/add-menu-item");
+
+        try {
+            ReviewApp.handleAddMenuItem(exchange);
+
+            assertEquals(400, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
+    /**
+     * Fail to add a menu when no request body is given
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void addMenuNoBody() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/add-menus");
+
+        try {
+            ReviewApp.handleAddMenuListing(exchange);
+
+            assertEquals(404, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
+    }
+
     /**
      * Fail to add menu when not authenticated
      * @throws IOException if the handler fails
