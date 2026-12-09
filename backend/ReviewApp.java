@@ -1279,7 +1279,7 @@ public class ReviewApp {
         } catch (IllegalArgumentException e) {
             sendJson(exchange, 400, "{\"error\":\"Valid menu item required\"}");
         } catch (SQLException e) {
-            System.err.println("Review deletion failed: " + e.getMessage());
+            System.err.println("Menu item deletion failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to delete menu item\"}");
         }
     }
@@ -1339,7 +1339,7 @@ public class ReviewApp {
         } catch (IllegalArgumentException e) {
             sendJson(exchange, 400, "{\"error\":\"Valid menu listing required\"}");
         } catch (SQLException e) {
-            System.err.println("Review deletion failed: " + e.getMessage());
+            System.err.println("Menu listing deletion failed: " + e.getMessage());
             sendJson(exchange, 500, "{\"error\":\"Unable to delete menu listing\"}");
         }
     }
