@@ -167,13 +167,34 @@ public class StaffPageTests {
         assertEquals(401, exchange.getResponseCode());
     }
 
+    /**
+     * Ensure that the add-menu-item endpoint can be connected to
+     * @throws IOException if the response code cannot be reached
+     * @throws SQLException if the SQL database fails
+     */
+    @Test
     void authenticatedAddMenu() throws IOException, SQLException {
-        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/add-menu-item");
+        StaffHttpExchange exchange = new StaffHttpExchange(
+                "itemName=TestAddingMenu&itemDescription=b&calories=2", "/api/staff/add-menu-item");
 
         try {
             ReviewApp.handleAddMenuItem(exchange);
 
-            assertEquals(400, exchange.getResponseCode());
+            assertEquals(200, exchange.getResponseCode());
+
+            try (Connection conn = ReviewApp.connect()) {
+                String getItem = "SELECT menuItemId FROM menuItem WHERE itemName = ?";
+                String deleteItem = "DELETE FROM menuItem WHERE menuItemId = ?";
+                PreparedStatement psGet = conn.prepareStatement(getItem);
+
+                psGet.setString(1, "TestAddingMenu");
+                ResultSet rs = psGet.executeQuery();
+                rs.next();
+
+                PreparedStatement psDelete = conn.prepareStatement(deleteItem);
+                psDelete.setInt(1, rs.getInt(1));
+                psDelete.executeUpdate();
+            }
         } finally {
             exchange.removeTestAccount();
         }
@@ -208,6 +229,24 @@ public class StaffPageTests {
         ReviewApp.handleAddMenuListing(exchange);
 
         assertEquals(401, exchange.getResponseCode());
+    }
+
+    /**
+     * Fail this request when no request body is given
+     * @throws IOException if the handler fails
+     * @throws SQLException if the staff interactions with the database fail
+     */
+    @Test
+    void deleteMenuItemNoBody() throws IOException, SQLException {
+        StaffHttpExchange exchange = new StaffHttpExchange("", "/api/staff/delete-menu-item");
+
+        try {
+            ReviewApp.handleDeleteMenuListing(exchange);
+
+            assertEquals(404, exchange.getResponseCode());
+        } finally {
+            exchange.removeTestAccount();
+        }
     }
 
     /**
